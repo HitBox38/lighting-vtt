@@ -27,6 +27,7 @@ import {
   effectDefinitionSchema,
   effectCategorySchema,
   effectSortSchema,
+  EFFECT_LIMITS,
   type EffectDefinition,
 } from "../shared/effects";
 import { zodToConvex } from "convex-helpers/server/zod4";
@@ -416,6 +417,10 @@ export const getVersions = query({
   },
   returns: v.array(effectVersionDocValidator),
   handler: async (ctx, args) => {
+    // Version rows carry source, so bound the request before reading any.
+    if (new Set(args.refs.map((ref) => `${ref.effectId}@${ref.version}`)).size > EFFECT_LIMITS.maxInstancesPerScene) {
+      throw new ConvexError(`Request at most ${EFFECT_LIMITS.maxInstancesPerScene} effect versions at a time.`);
+    }
     const userId = await getCurrentUserIdOrNull(ctx);
     const scene = args.sceneId ? await ctx.db.get(args.sceneId) : null;
     const readableScene = scene && await canReadScene(ctx, scene, args) ? scene : null;
