@@ -56,6 +56,13 @@ permitted = true;
 settle!.resolve(); await flushPromises();
 assert.equal(events.length, 3, "pre-consent saves are not replayed after acceptance");
 
+persist();
+Object.assign(state, { creatorId: null, lights: [{ id: "player-view" }] });
+const beforeAccountChange = settle!;
+runTimer();
+assert.equal(settle!, beforeAccountChange, "a queued save is dropped once the store no longer holds that creator's scene");
+Object.assign(state, { creatorId: "account-a", lights: [] });
+
 const preset = { id: "preset-a", name: "private preset", lights: [], mirrors: [], effects: [] };
 persistPreset("scene-a", "account-a", preset as never, "new", 1);
 assert.equal(events.length, 3);

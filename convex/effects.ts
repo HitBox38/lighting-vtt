@@ -408,7 +408,8 @@ export const getVersions = query({
     refs: v.array(v.object({ effectId: v.string(), version: v.number() })),
     /**
      * An author's scene shares its actively pinned private versions with the
-     * table. Other scene owners cannot grant access to that author's source.
+     * table, except those pinned only by instances hidden from players. Other
+     * scene owners cannot grant access to that author's source.
      */
     sceneId: v.optional(v.id("scenes")),
     playerId: v.optional(v.string()),
@@ -420,9 +421,9 @@ export const getVersions = query({
     const scene = args.sceneId ? await ctx.db.get(args.sceneId) : null;
     const readableScene = scene && await canReadScene(ctx, scene, args) ? scene : null;
     const pinnedByScene = new Set(
-      (readableScene?.effects ?? []).map(
-        (instance) => `${instance.effectId}@${instance.version}`,
-      ),
+      (readableScene?.effects ?? [])
+        .filter((instance) => !instance.hidden || readableScene?.creatorId === userId)
+        .map((instance) => `${instance.effectId}@${instance.version}`),
     );
 
     const versioned = await versionReleasesEnabled(ctx);

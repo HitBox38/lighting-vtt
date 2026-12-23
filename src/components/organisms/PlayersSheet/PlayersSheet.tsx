@@ -56,7 +56,7 @@ export function PlayersSheet({ sceneId }: PlayersSheetProps) {
               <InviteLinkSection
                 sceneId={sceneId as Id<"scenes">}
                 creatorId={creatorId}
-                existingInviteCode={scene?.inviteCode as string | undefined}
+                existingInviteCode={scene?.isCreator ? scene.inviteCode : undefined}
               />
               <Separator className="bg-border/50" />
               <PartyMembersSection

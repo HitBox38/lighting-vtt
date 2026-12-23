@@ -1,4 +1,4 @@
-import { canReadScene } from "./lib/sceneAuth";
+import { canReadScene, creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import {
@@ -10,7 +10,7 @@ import {
   tokenTemplateValidator,
   tokenInstanceValidator,
 } from "./schema";
-import { assertCreatorMatchesIdentity } from "./lib/auth";
+import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
 import { limitSceneWrite } from "./lib/spamProtection";
 
@@ -31,13 +31,16 @@ export const getByCreatorId = query({
   },
 });
 
-/** Fetch a scene for its creator or a current authenticated player. */
+/** Fetch the full scene for its creator, or the player view for a current authenticated player. */
 export const getById = query({
   args: { id: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
-  returns: v.union(sceneDocValidator, v.null()),
+  returns: v.union(creatorSceneValidator, playerSceneValidator, v.null()),
   handler: async (ctx, args) => {
     const scene = await ctx.db.get(args.id);
-    return scene && await canReadScene(ctx, scene, args) ? scene : null;
+    if (!scene || !await canReadScene(ctx, scene, args)) return null;
+    return scene.creatorId === await getCurrentUserIdOrNull(ctx)
+      ? { ...scene, isCreator: true as const }
+      : toPlayerScene(scene);
   },
 });
 

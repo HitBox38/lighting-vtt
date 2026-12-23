@@ -99,7 +99,11 @@ export const useTokenStore = create<TokenStoreState>()(
       });
     },
     applySyncedTokens: (tokenTemplates, tokens) => {
-      set({ tokenTemplates, tokens });
+      set((state) => ({
+        tokenTemplates,
+        tokens,
+        hoveredTokenId: tokens.some((token) => token.id === state.hoveredTokenId) ? state.hoveredTokenId : null,
+      }));
     },
   })),
 );
