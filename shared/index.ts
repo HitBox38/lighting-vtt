@@ -156,6 +156,13 @@ interface TokenInstanceUpdatableFields {
 
 export type TokenInstanceUpdate = TokenInstanceUpdatableFields;
 
+/** Far beyond any map size, in map pixels, while keeping rendering math safe. */
+export const MAX_TOKEN_COORDINATE = 1_000_000;
+
+/** Comparisons with NaN are false, so this also requires finite numbers. */
+export const isValidTokenPosition = ({ x, y }: { x: number; y: number }): boolean =>
+  Math.abs(x) <= MAX_TOKEN_COORDINATE && Math.abs(y) <= MAX_TOKEN_COORDINATE;
+
 // --- SCENE PLAYERS ---
 
 export const scenePlayerSchema = z

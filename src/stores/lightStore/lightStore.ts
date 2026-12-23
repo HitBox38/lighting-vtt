@@ -21,6 +21,7 @@ import {
 import { persistPreset, removePersistedPreset } from "@/stores/lightStore/persistScene";
 import { registerGmSync, registerPlayerSync } from "@/stores/lightStore/sync";
 import type { LightStoreState } from "@/stores/lightStore/types";
+import { repairTokenPositions } from "@/stores/tokenStore/helpers";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 export const useLightStore = create<LightStoreState>()(
@@ -198,7 +199,8 @@ export const useLightStore = create<LightStoreState>()(
           mirrorsCopy,
           effectsCopy,
           tokenTemplates,
-          tokens,
+          // Matches what the token store loads, so opening a scene is not an edit.
+          repairTokenPositions(tokens),
         ),
         activePresetId: null,
       });

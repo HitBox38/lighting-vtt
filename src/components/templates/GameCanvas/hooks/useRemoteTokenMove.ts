@@ -35,9 +35,10 @@ export function useRemoteTokenMove(
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.RemotePlayerTokenMoveFailed, {
           ...context, error_category: errorCategory(error),
         });
-        toast.error(error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED"
+        const reason = error instanceof ConvexError && typeof error.data === "string" ? error.data : null;
+        toast.error(reason === "PLAYER_AUTH_REQUIRED"
           ? "Sign in as this player, or rejoin as a guest using the invite link."
-          : "Couldn't move the token. Check that it is your turn and the token is assigned to you.");
+          : reason ?? "Couldn't move the token. Check that it is your turn and the token is assigned to you.");
       }
     })();
   };
