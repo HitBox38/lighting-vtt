@@ -51,7 +51,8 @@ export function PlayersSheet({ sceneId }: PlayersSheetProps) {
             "bg-linear-to-b from-background via-background to-muted/20",
           )}>
           <PlayersSheetHeader />
-          <ScrollArea className="-mx-6 mt-2 flex-1 px-6">
+          {/* Block layout lets long names truncate instead of pushing controls out of view. */}
+          <ScrollArea className="-mx-6 mt-2 flex-1 px-6 [&_[data-slot=scroll-area-viewport]>div]:block!">
             <div className="space-y-5 pb-6">
               <InviteLinkSection
                 sceneId={sceneId as Id<"scenes">}
@@ -65,6 +66,7 @@ export function PlayersSheet({ sceneId }: PlayersSheetProps) {
                 activePlayerIds={activePlayerIds}
                 sceneId={sceneId as Id<"scenes">}
                 creatorId={creatorId}
+                hasInviteLink={Boolean(scene?.inviteCode)}
                 assignedTokenIds={assignedTokenIds}
                 tokenTemplates={tokenTemplates.map((template) => ({
                   id: template.id,

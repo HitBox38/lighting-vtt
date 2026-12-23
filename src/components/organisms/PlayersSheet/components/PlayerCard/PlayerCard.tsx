@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { PlayerCardActions } from "@/components/organisms/PlayersSheet/components/PlayerCard/components/PlayerCardActions";
 import { PlayerEditForm } from "@/components/organisms/PlayersSheet/components/PlayerCard/components/PlayerEditForm";
 import { PlayerIdentity } from "@/components/organisms/PlayersSheet/components/PlayerCard/components/PlayerIdentity";
+import { RemovePlayerDialog } from "@/components/organisms/PlayersSheet/components/PlayerCard/components/RemovePlayerDialog";
 import { TokenAssignment } from "@/components/organisms/PlayersSheet/components/PlayerCard/components/TokenAssignment";
 import { usePlayerCardActions } from "@/components/organisms/PlayersSheet/components/PlayerCard/hooks/usePlayerCardActions";
 import {
@@ -22,6 +23,7 @@ interface PlayerCardProps {
   player: ScenePlayer;
   sceneId: Id<"scenes">;
   creatorId: string;
+  hasInviteLink: boolean;
   isActive: boolean;
   assignedTokenIds: Set<string>;
   tokenTemplates: TokenTemplateDisplay[];
@@ -32,6 +34,7 @@ export function PlayerCard({
   player,
   sceneId,
   creatorId,
+  hasInviteLink,
   isActive,
   assignedTokenIds,
   tokenTemplates,
@@ -76,7 +79,7 @@ export function PlayerCard({
             isActive={isActive}
             onToggleActive={actions.toggleActive}
             onEdit={actions.startEditing}
-            onRemove={actions.remove}
+            onRemove={() => actions.setIsRemoveOpen(true)}
           />
         )}
       </div>
@@ -93,6 +96,14 @@ export function PlayerCard({
         unassignedTokens={resolveUnassignedTokens(assignedTokenIds, tokenInstances, tokenTemplates)}
         onAssign={actions.assignToken}
         onUnassign={actions.unassignToken}
+      />
+      <RemovePlayerDialog
+        playerName={player.playerName}
+        hasInviteLink={hasInviteLink}
+        isRemoving={actions.isRemoving}
+        open={actions.isRemoveOpen}
+        onOpenChange={actions.setIsRemoveOpen}
+        onRemove={actions.remove}
       />
     </div>
   );
