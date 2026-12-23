@@ -1,12 +1,27 @@
 import { ConvexError, v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { query, mutation, type QueryCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
-import { canAuthenticatePlayer, hashGuestPlayerToken } from "./lib/playerAuth";
+import { canAuthenticatePlayer, hashGuestPlayerToken, hasGuestPlayerSession } from "./lib/playerAuth";
+import { canReadScene } from "./lib/sceneAuth";
 import { isGuestPlayerToken } from "../shared/playerSession";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
 
 const DM_ONLINE_THRESHOLD_MS = 45_000;
+
+/** Convex mutations are serializable, so concurrent first heartbeats still create one row. */
+async function findDmPresence(ctx: QueryCtx, sceneId: Id<"scenes">) {
+  return await ctx.db.query("dmPresence")
+    .withIndex("by_sceneId", (q) => q.eq("sceneId", sceneId))
+    .first();
+}
+
+/** Scenes not opened since presence moved to its own table only have `dmLastSeen`. */
+async function isDmOnline(ctx: QueryCtx, scene: Doc<"scenes">): Promise<boolean> {
+  const lastSeen = (await findDmPresence(ctx, scene._id))?.lastSeen ?? scene.dmLastSeen;
+  return typeof lastSeen === "number" && Date.now() - lastSeen < DM_ONLINE_THRESHOLD_MS;
+}
 
 function generateInviteCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
@@ -86,9 +101,7 @@ export const getSceneByInviteCode = query({
     if (!scene) return null;
     const userId = await getCurrentUserIdOrNull(ctx);
 
-    const dmOnline =
-      typeof scene.dmLastSeen === "number" &&
-      Date.now() - scene.dmLastSeen < DM_ONLINE_THRESHOLD_MS;
+    const dmOnline = await isDmOnline(ctx, scene);
 
     return {
       _id: scene._id,
@@ -108,13 +121,37 @@ export const dmHeartbeat = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await assertCreatorMatchesIdentity(ctx, args.creatorId);
-    const scene = await ctx.db.get(args.sceneId);
-    if (!scene) throw new Error("Scene not found");
-    if (scene.creatorId !== args.creatorId) {
+    // Scenes never change owner, so an existing row is enough to authorize.
+    const presence = await findDmPresence(ctx, args.sceneId);
+    const owned = presence ?? await ctx.db.get(args.sceneId);
+    if (!owned) throw new Error("Scene not found");
+    if (owned.creatorId !== args.creatorId) {
       throw new Error("Unauthorized");
     }
-    await ctx.db.patch(args.sceneId, { dmLastSeen: Date.now() });
+    await limitSceneActivity(ctx, "dmHeartbeat", args.creatorId);
+    if (presence) {
+      await ctx.db.patch(presence._id, { lastSeen: Date.now() });
+    } else {
+      await ctx.db.insert("dmPresence", { sceneId: args.sceneId, creatorId: args.creatorId, lastSeen: Date.now() });
+    }
     return null;
+  },
+});
+
+/** When the DM was last seen, for the scene's creator and current players. Null when unknown or not allowed. */
+export const getDmLastSeen = query({
+  args: { sceneId: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, args) => {
+    const presence = await findDmPresence(ctx, args.sceneId);
+    // The creator and guests are authorized without rereading the scene on every heartbeat.
+    if (presence && (
+      presence.creatorId === await getCurrentUserIdOrNull(ctx) ||
+      (args.playerId !== undefined && await hasGuestPlayerSession(ctx, args.sceneId, args.playerId, args.guestToken))
+    )) return presence.lastSeen;
+    const scene = await ctx.db.get(args.sceneId);
+    if (!scene || !await canReadScene(ctx, scene, args)) return null;
+    return presence?.lastSeen ?? scene.dmLastSeen ?? null;
   },
 });
 
@@ -138,10 +175,7 @@ export const joinScene = mutation({
     const scene = await ctx.db.get(args.sceneId);
     if (!scene) throw new Error("Scene not found");
 
-    const dmOnline =
-      typeof scene.dmLastSeen === "number" &&
-      Date.now() - scene.dmLastSeen < DM_ONLINE_THRESHOLD_MS;
-    if (!dmOnline) {
+    if (!await isDmOnline(ctx, scene)) {
       throw new Error("Cannot join: the DM is not currently online");
     }
 
@@ -421,9 +455,7 @@ export const getPlayerBookmarks = query({
       const scene = await ctx.db.get(bookmark.sceneId);
       if (!scene) continue;
 
-      const dmOnline =
-        typeof scene.dmLastSeen === "number" &&
-        Date.now() - scene.dmLastSeen < DM_ONLINE_THRESHOLD_MS;
+      const dmOnline = await isDmOnline(ctx, scene);
 
       results.push({
         _id: bookmark._id,

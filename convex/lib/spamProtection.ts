@@ -16,6 +16,8 @@ export const spamLimiter = new RateLimiter(components.rateLimiter, {
   // A player sends one move per finished drag. The second budget covers all of a DM's tables.
   playerMove: { kind: "token bucket", rate: 120, period: MINUTE, capacity: 60 },
   tableMoves: { kind: "token bucket", rate: 600, period: MINUTE, capacity: 600 },
+  // Each DM tab sends a heartbeat every 20 seconds.
+  dmHeartbeat: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 60 },
 });
 
 export async function limitSceneWrite(
@@ -36,7 +38,7 @@ export async function limitSceneWrite(
  */
 export async function limitSceneActivity(
   ctx: MutationCtx,
-  name: "sceneEdit" | "playerMove" | "tableMoves",
+  name: "sceneEdit" | "playerMove" | "tableMoves" | "dmHeartbeat",
   key: string,
 ) {
   const result = await spamLimiter.limit(ctx, name, { key });

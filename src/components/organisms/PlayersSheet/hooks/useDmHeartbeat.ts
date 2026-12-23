@@ -16,6 +16,9 @@ export function useDmHeartbeat(creatorId: string) {
       void dmHeartbeat({
         sceneId: storeSceneId as Id<"scenes">,
         creatorId,
+      }).catch((error) => {
+        // The next heartbeat tries again.
+        console.warn("DM heartbeat failed:", error);
       });
     };
 

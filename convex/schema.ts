@@ -253,11 +253,19 @@ export default defineSchema({
     updatedAt: v.number(),
     inviteCode: v.optional(v.string()),
     players: v.optional(v.array(scenePlayerValidator)),
+    /** Legacy: heartbeats now go to `dmPresence`. Read only when a scene has no presence row. */
     dmLastSeen: v.optional(v.number()),
     activePlayerIds: v.optional(v.array(v.string())),
   })
     .index("by_creatorId", ["creatorId"])
     .index("by_inviteCode", ["inviteCode"]),
+
+  /** One row per scene, so a heartbeat neither reads nor rewrites the scene itself. */
+  dmPresence: defineTable({
+    sceneId: v.id("scenes"),
+    creatorId: v.string(),
+    lastSeen: v.number(),
+  }).index("by_sceneId", ["sceneId"]),
 
   // Private capabilities never appear in a scene document or public player roster.
   guestPlayerSessions: defineTable({
