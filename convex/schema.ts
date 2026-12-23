@@ -221,7 +221,17 @@ export default defineSchema({
     key: v.string(),
     ownerId: v.string(),
     url: v.string(),
+    /** Missing on files recorded before sizes were stored; those count as 0. */
+    size: v.optional(v.number()),
+    /** Kept after deletion so a repeated callback or delete changes nothing. */
+    deletedAt: v.optional(v.number()),
   }).index("by_key", ["key"]),
+  /** One small row per account: bytes stored, plus uploads that were started but not finished. */
+  uploadUsage: defineTable({
+    ownerId: v.string(),
+    usedBytes: v.number(),
+    reservations: v.array(v.object({ id: v.string(), bytes: v.number(), expiresAt: v.number() })),
+  }).index("by_ownerId", ["ownerId"]),
   effectThumbnails: defineTable({
     effectId: v.id("effects"),
     // Missing target is the legacy/latest job; published repair uses its own slot.

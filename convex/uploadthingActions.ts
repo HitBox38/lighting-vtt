@@ -44,6 +44,7 @@ export const handleRequest = internalAction({
       router: createUploadRouter(args.ownerId,
         (upload) => ctx.runMutation(internal.uploads.recordCompleted, upload),
         (ownerId) => spamLimiter.limit(ctx, "uploadFile", { key: ownerId }),
+        (ownerId, bytes) => ctx.runMutation(internal.uploads.reserve, { ownerId, bytes }),
       ),
     });
     const reqHeaders = new Headers(
@@ -99,6 +100,7 @@ export const deleteFile = internalAction({
       const utapi = new UTApi();
       const result = await utapi.deleteFiles(args.key);
       if (!result.success) return { success: false, error: "Delete failed", status: 500 };
+      await ctx.runMutation(internal.uploads.recordDeleted, { key: args.key });
       return { success: true, error: null, status: 200 };
     } catch (error) {
       console.error("Failed to delete file:", error);
