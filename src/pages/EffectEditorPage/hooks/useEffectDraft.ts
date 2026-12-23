@@ -236,8 +236,9 @@ export const recoveryDraftSchema = z.object({
   blend: z.enum(["normal", "add"]),
   category: effectDefinitionSchema.shape.category,
   source: effectDefinitionSchema.shape.source,
-  thumbnailUrl: z.string().optional(),
-  thumbnailKey: z.string().optional(),
+  // A thumbnail is replaceable, so an unusable one never blocks recovery or saving.
+  thumbnailUrl: effectDefinitionSchema.shape.thumbnailUrl.catch(undefined),
+  thumbnailKey: effectDefinitionSchema.shape.thumbnailKey.catch(undefined),
 });
 
 export function readRecoveredDraft(key: string): EffectDraft | undefined {

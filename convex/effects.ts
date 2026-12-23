@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { canReadVersion, publicEffect, releaseSnapshot, retainVersionReleasePolicy, versionReleasesEnabled } from "./lib/effectReleases";
 import { canReadScene } from "./lib/sceneAuth";
-import { paginationOptsValidator } from "convex/server";
+import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { RateLimiter, HOUR, MINUTE } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
 import {
@@ -27,11 +27,24 @@ import {
   effectDefinitionSchema,
   effectCategorySchema,
   effectSortSchema,
+  omitOversizedMetadata,
   type EffectDefinition,
 } from "../shared/effects";
 import { zodToConvex } from "convex-helpers/server/zod4";
 import { EFFECT_STARTERS } from "../shared/effectStarters";
 import { findThumbnail, requestThumbnail, withThumbnail } from "./lib/thumbnailJobs";
+
+/**
+ * Bounds one catalog page. The row limit also covers pages that end at a cursor,
+ * which ignore `numItems`. When a read limit ends a page early, Convex returns a
+ * split cursor and `usePaginatedQuery` loads the page in two halves.
+ */
+const catalogPage = (opts: PaginationOptions): PaginationOptions => ({
+  ...opts,
+  numItems: Math.min(opts.numItems, 100),
+  maximumRowsRead: 200,
+  maximumBytesRead: 4 * 1024 * 1024,
+});
 
 /** Search the entire catalog; never search only a page already loaded by React. */
 export const browse = query({
@@ -58,6 +71,7 @@ export const browse = query({
   handler: async (ctx, args) => {
     const versioned = await versionReleasesEnabled(ctx);
     const sort = args.sort ?? "newest";
+    const paginationOpts = catalogPage(args.paginationOpts);
     const result = await (async () => {
       const userId = args.mine ? await getCurrentUserIdOrNull(ctx) : null;
       if (args.mine && !userId)
@@ -72,15 +86,15 @@ export const browse = query({
         if (search) return ctx.db.query("effects").withSearchIndex("search_public_effects", q => {
           const scoped = q.search("publicSearchText", search).eq("visibility", "public");
           return args.category ? scoped.eq("publicCategory", args.category) : scoped;
-        }).paginate(args.paginationOpts);
+        }).paginate(paginationOpts);
         if (sort === "name") {
           return args.category
-            ? ctx.db.query("effects").withIndex("by_public_category_and_name", q => q.eq("visibility", "public").eq("publicCategory", args.category)).order("asc").paginate(args.paginationOpts)
-            : ctx.db.query("effects").withIndex("by_visibility_and_name", q => q.eq("visibility", "public")).order("asc").paginate(args.paginationOpts);
+            ? ctx.db.query("effects").withIndex("by_public_category_and_name", q => q.eq("visibility", "public").eq("publicCategory", args.category)).order("asc").paginate(paginationOpts)
+            : ctx.db.query("effects").withIndex("by_visibility_and_name", q => q.eq("visibility", "public")).order("asc").paginate(paginationOpts);
         }
         return args.category
-          ? ctx.db.query("effects").withIndex("by_public_category", q => q.eq("visibility", "public").eq("publicCategory", args.category)).order("desc").paginate(args.paginationOpts)
-          : ctx.db.query("effects").withIndex("by_public_release", q => q.eq("visibility", "public")).order("desc").paginate(args.paginationOpts);
+          ? ctx.db.query("effects").withIndex("by_public_category", q => q.eq("visibility", "public").eq("publicCategory", args.category)).order("desc").paginate(paginationOpts)
+          : ctx.db.query("effects").withIndex("by_public_release", q => q.eq("visibility", "public")).order("desc").paginate(paginationOpts);
       }
       if (search)
         return await ctx.db
@@ -91,7 +105,7 @@ export const browse = query({
               : q.search("searchText", search).eq("visibility", "public");
             return args.category ? scoped.eq("category", args.category) : scoped;
           })
-          .paginate(args.paginationOpts);
+          .paginate(paginationOpts);
       if (userId) {
         if (sort === "name") {
           return args.category
@@ -101,12 +115,12 @@ export const browse = query({
                   q.eq("authorId", userId).eq("category", args.category),
                 )
                 .order("asc")
-                .paginate(args.paginationOpts)
+                .paginate(paginationOpts)
             : await ctx.db
                 .query("effects")
                 .withIndex("by_author_and_name", (q) => q.eq("authorId", userId))
                 .order("asc")
-                .paginate(args.paginationOpts);
+                .paginate(paginationOpts);
         }
         return args.category
           ? await ctx.db
@@ -115,12 +129,12 @@ export const browse = query({
                 q.eq("authorId", userId).eq("category", args.category),
               )
               .order("desc")
-              .paginate(args.paginationOpts)
+              .paginate(paginationOpts)
           : await ctx.db
               .query("effects")
               .withIndex("by_author", (q) => q.eq("authorId", userId))
               .order("desc")
-              .paginate(args.paginationOpts);
+              .paginate(paginationOpts);
       }
       if (sort === "name") {
         return args.category
@@ -130,12 +144,12 @@ export const browse = query({
                 q.eq("visibility", "public").eq("category", args.category),
               )
               .order("asc")
-              .paginate(args.paginationOpts)
+              .paginate(paginationOpts)
           : await ctx.db
               .query("effects")
               .withIndex("by_visibility_and_name", (q) => q.eq("visibility", "public"))
               .order("asc")
-              .paginate(args.paginationOpts);
+              .paginate(paginationOpts);
       }
       return args.category
         ? await ctx.db
@@ -144,12 +158,12 @@ export const browse = query({
               q.eq("visibility", "public").eq("category", args.category),
             )
             .order("desc")
-            .paginate(args.paginationOpts)
+            .paginate(paginationOpts)
         : await ctx.db
             .query("effects")
             .withIndex("by_visibility", (q) => q.eq("visibility", "public"))
             .order("desc")
-            .paginate(args.paginationOpts);
+            .paginate(paginationOpts);
     })();
     const page = await Promise.all(result.page.map((effect) => !args.mine && versioned ? publicEffect(ctx, effect) : withThumbnail(ctx, effect)));
     return { ...result, page };
@@ -282,9 +296,10 @@ function parseDefinition(input: EffectDefinition): EffectDefinition {
   if (!result.success) {
     const first = result.error.issues[0];
     const path = first?.path.join(".") ?? "";
-    throw new Error(
-      `Invalid effect definition${path ? ` at ${path}` : ""}: ${first?.message ?? "unknown"}`,
-    );
+    throw new ConvexError({
+      kind: "InvalidDefinition",
+      message: `Invalid effect definition${path ? ` at ${path}` : ""}: ${first?.message ?? "unknown"}`,
+    });
   }
   return result.data;
 }
@@ -355,7 +370,7 @@ export const listPublic = query({
       .query("effects")
       .withIndex(versioned ? "by_public_release" : "by_visibility", (q) => q.eq("visibility", "public"))
       .order("desc")
-      .paginate(args.paginationOpts);
+      .paginate(catalogPage(args.paginationOpts));
     return { ...result, page: await Promise.all(result.page.map((effect) => versioned ? publicEffect(ctx, effect) : withThumbnail(ctx, effect))) };
   },
 });
@@ -394,7 +409,7 @@ export const getVersion = query({
         q.eq("effectId", id).eq("version", args.version),
       )
       .unique();
-    return row && canReadVersion(effect, row, userId, await versionReleasesEnabled(ctx)) ? row : null;
+    return row && canReadVersion(effect, row, userId, await versionReleasesEnabled(ctx)) ? omitOversizedMetadata(row) : null;
   },
 });
 
@@ -570,10 +585,11 @@ export const saveVersion = mutation({
     });
     const effect = await getOwnedEffect(ctx, args.effectId, userId);
     const definition = parseDefinition(args.definition);
-    definition.source = effect.source;
+    const stored = omitOversizedMetadata(effect);
+    definition.source = stored.source;
     if (definition.kind === "shader") {
-      definition.thumbnailUrl ??= effect.thumbnailUrl;
-      definition.thumbnailKey ??= effect.thumbnailKey;
+      definition.thumbnailUrl ??= stored.thumbnailUrl;
+      definition.thumbnailKey ??= stored.thumbnailKey;
     }
     if (definition.kind !== effect.kind) {
       throw new Error(
