@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { ANALYTICS_EVENTS, errorCategory } from "@/lib/analytics";
+import { describeMutationError, mutationRetryAt } from "@/lib/effects/errors";
 import { readGuestPlayerToken } from "@/lib/playerSession";
 
 export function useRemoteTokenMove(
@@ -37,6 +38,7 @@ export function useRemoteTokenMove(
         });
         toast.error(error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED"
           ? "Sign in as this player, or rejoin as a guest using the invite link."
+          : mutationRetryAt(error) !== null ? describeMutationError(error)
           : "Couldn't move the token. Check that it is your turn and the token is assigned to you.");
       }
     })();

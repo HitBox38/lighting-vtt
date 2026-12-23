@@ -3,11 +3,17 @@ import { getAnalyticsContext } from "@/lib/analyticsContext";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { LightPreset } from "@shared/index";
+import { ConvexError } from "convex/values";
+import { toast } from "sonner";
 
 import { ANALYTICS_EVENTS, capture, errorCategory, toCountBucket } from "@/lib/analytics";
 import { convexClient } from "@/lib/convex";
+import { describeMutationError, mutationRetryAt } from "@/lib/effects/errors";
 import { computeStateHash } from "@/stores/lightStore/helpers";
 import type { LightStoreApi, TokenStoreApi } from "@/stores/lightStore/types";
+
+const presetFailureReason = (error: unknown) =>
+  error instanceof ConvexError ? describeMutationError(error) : "Check your connection and try again.";
 
 export const persistPreset = (sceneId: string, creatorId: string, preset: LightPreset, operation: "new" | "update", count: number): void => {
   const measurable = analyticsOperationGuard();
@@ -21,6 +27,7 @@ export const persistPreset = (sceneId: string, creatorId: string, preset: LightP
     .catch((error) => {
       if (measurable()) capture(ANALYTICS_EVENTS.PresetMutationFailed, { scene_id: sceneId, role: "gm", operation, error_category: errorCategory(error) });
       console.error("Failed to persist preset:", error);
+      toast.error(`Preset not saved. ${presetFailureReason(error)}`);
     });
 };
 
@@ -40,11 +47,13 @@ export const removePersistedPreset = (
     .catch((error) => {
       if (measurable()) capture(ANALYTICS_EVENTS.PresetMutationFailed, { scene_id: sceneId, role: "gm", operation: "delete", error_category: errorCategory(error) });
       console.error("Failed to delete preset:", error);
+      toast.error(`Preset not deleted. ${presetFailureReason(error)}`);
     });
 };
 
 const DEBOUNCE_DELAY = 2000;
 const SAVED_DISPLAY_DURATION = 2000;
+const SAVE_ERROR_TOAST = "scene-save";
 
 export const createScenePersister = (lightStore: LightStoreApi, tokenStore: TokenStoreApi) => {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,8 +63,10 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   let lastVisit: string | number | boolean | null | undefined;
   let trackedEdit = false;
   let failed = false;
+  /** When a rate-limited save may be sent again; 0 when none is waiting. */
+  let retryAt = 0;
 
-  return () => {
+  const schedulePersist = () => {
     const state = lightStore.getState();
     if (!state.sceneId || !state.creatorId) {
       return;
@@ -81,11 +92,12 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         currentTokens.tokens,
       );
 
-      if (currentHash === lastPersistedHash) {
-        return;
-      }
-
-      if (currentHash === current.initialStateHash && lastPersistedHash === null) {
+      if (
+        currentHash === lastPersistedHash ||
+        (currentHash === current.initialStateHash && lastPersistedHash === null)
+      ) {
+        if (retryAt) lightStore.setState({ saveStatus: "idle" });
+        retryAt = 0;
         return;
       }
 
@@ -107,6 +119,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
           if (measurableSave() && !trackedEdit) trackedEdit = capture(ANALYTICS_EVENTS.SceneEditPersisted, { ...context, scene_id: sceneId, role: "gm" });
           if (measurableSave() && failed) capture(ANALYTICS_EVENTS.SceneAutosaveRecovered, { ...context, scene_id: sceneId, role: "gm" });
           failed = false;
+          retryAt = 0;
           lastPersistedHash = currentHash;
           lightStore.setState({ saveStatus: "saved" });
 
@@ -120,10 +133,19 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         .catch((error) => {
           console.error("Auto-save failed:", error);
           if (lightStore.getState().sceneId !== sceneId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
+          const retry = mutationRetryAt(error);
+          if (retry !== null) {
+            retryAt = retry;
+            schedulePersist();
+            return;
+          }
           if (measurableSave() && !failed) capture(ANALYTICS_EVENTS.SceneAutosaveFailed, { ...context, scene_id: sceneId, role: "gm", error_category: errorCategory(error) });
           failed = true;
           lightStore.setState({ saveStatus: "error" });
+          // Expected rejections explain what to change; the next edit saves again.
+          if (error instanceof ConvexError) toast.error(describeMutationError(error), { id: SAVE_ERROR_TOAST });
         });
-    }, DEBOUNCE_DELAY);
+    }, Math.max(DEBOUNCE_DELAY, retryAt - Date.now()));
   };
+  return schedulePersist;
 };

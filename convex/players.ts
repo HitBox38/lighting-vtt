@@ -4,7 +4,7 @@ import { getCurrentUserId } from "./lib/auth";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken } from "./lib/playerAuth";
 import { isGuestPlayerToken } from "../shared/playerSession";
-import { limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
+import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
 
 const DM_ONLINE_THRESHOLD_MS = 45_000;
 
@@ -35,6 +35,7 @@ export const createInviteCode = mutation({
     if (scene.inviteCode) {
       return scene.inviteCode;
     }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const code = generateInviteCode();
     await ctx.db.patch(args.sceneId, { inviteCode: code });
@@ -56,6 +57,7 @@ export const regenerateInviteCode = mutation({
     if (scene.creatorId !== args.creatorId) {
       throw new Error("Unauthorized: only the scene creator can generate invite codes");
     }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const code = generateInviteCode();
     await ctx.db.patch(args.sceneId, { inviteCode: code });
@@ -241,10 +243,17 @@ export const updatePlayer = mutation({
     if (scene.creatorId !== args.creatorId) {
       throw new Error("Unauthorized: only the scene creator can update players");
     }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const players = scene.players ?? [];
     const index = players.findIndex((p) => p.id === args.playerId);
     if (index === -1) throw new Error("Player not found");
+
+    const tooLong = (next: string | undefined, current: string) =>
+      next !== undefined && next !== current && next.length > MAX_PLAYER_NAME_LENGTH;
+    if (tooLong(args.playerName, players[index].playerName) || tooLong(args.characterName, players[index].characterName)) {
+      throw new ConvexError(`Player and character names must be at most ${MAX_PLAYER_NAME_LENGTH} characters.`);
+    }
 
     const updated = { ...players[index] };
     if (args.playerName !== undefined) updated.playerName = args.playerName;
@@ -254,6 +263,7 @@ export const updatePlayer = mutation({
     const nextPlayers = [...players];
     nextPlayers[index] = updated;
 
+    assertSceneSize(scene, { players: nextPlayers });
     await ctx.db.patch(args.sceneId, { players: nextPlayers });
     return null;
   },
@@ -274,6 +284,7 @@ export const removePlayer = mutation({
     if (scene.creatorId !== args.creatorId) {
       throw new Error("Unauthorized: only the scene creator can remove players");
     }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const players = scene.players ?? [];
     const nextPlayers = players.filter((p) => p.id !== args.playerId);
@@ -309,6 +320,10 @@ export const setPlayerActive = mutation({
     if (!scene) throw new Error("Scene not found");
     if (scene.creatorId !== args.creatorId) {
       throw new Error("Unauthorized");
+    }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
+    if (args.active && !scene.players?.some((player) => player.id === args.playerId)) {
+      throw new Error("Player not found");
     }
 
     const current = scene.activePlayerIds ?? [];
@@ -357,6 +372,8 @@ export const moveToken = mutation({
     if (!player.tokenInstanceIds.includes(args.tokenId)) {
       throw new Error("You are not assigned to this token");
     }
+    await limitSceneActivity(ctx, "playerMove", `${args.sceneId}:${args.playerId}`);
+    await limitSceneActivity(ctx, "tableMoves", scene.creatorId);
 
     const tokens = scene.tokens ?? [];
     const tokenIndex = tokens.findIndex((t) => t.id === args.tokenId);
