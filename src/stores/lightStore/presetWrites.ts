@@ -24,6 +24,8 @@ export const createPresetWrites = (getState: () => PresetState, setState: (state
   /** The server's presets as far as known, and the changes it has not answered yet. */
   let stored: LightPreset[] = [];
   let pending: PresetWrite[] = [];
+  /** The latest delete that left no preset active; only that one may make its preset active again. */
+  let lastDeselect: PresetWrite | null = null;
 
   return {
     reset: (presets: LightPreset[]) => {
@@ -33,6 +35,7 @@ export const createPresetWrites = (getState: () => PresetState, setState: (state
     /** Returns the callback that takes the server's answer. */
     track: (write: PresetWrite) => {
       pending = [...pending, write];
+      if (!write.preset && write.activeBefore === write.id) lastDeselect = write;
       return (saved: boolean) => {
         // Loading a scene replaces the presets, so older answers no longer apply.
         if (!pending.includes(write)) return;
@@ -47,7 +50,7 @@ export const createPresetWrites = (getState: () => PresetState, setState: (state
         let { activePresetId } = getState();
         if (activePresetId === write.id && !exists(write.id)) {
           activePresetId = exists(write.activeBefore) ? write.activeBefore : null;
-        } else if (activePresetId === null && write.activeBefore === write.id && exists(write.id)) {
+        } else if (activePresetId === null && write === lastDeselect && exists(write.id)) {
           activePresetId = write.id;
         }
         setState({ presets, activePresetId });

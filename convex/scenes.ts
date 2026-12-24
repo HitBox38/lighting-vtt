@@ -185,8 +185,9 @@ export const deletePreset = mutation({
     await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const updatedPresets = scene.presets.filter((p) => p.id !== args.presetId);
+    // Already gone, for example deleted in another tab.
     if (updatedPresets.length === scene.presets.length) {
-      throw new Error("Preset not found");
+      return null;
     }
 
     await ctx.db.patch(args.id, {
