@@ -6,7 +6,7 @@ The example screenshots use **The Temple Complex Ruins**, cartography by **Dyson
 - Original image: https://dysonlogos.blog/wp-content/uploads/2015/03/temple-complex-ruins-production.jpg
 - License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 - Retrieved: 2026-09-07.
-- Adaptation: resized and converted from black ink on white to pale ink on charcoal for the sample map. The screenshots add Lighting VTT's actual lighting, effects, tokens, and interface. Detail screenshots are cropped and all screenshots are compressed to WebP.
+- Adaptation: resized and converted from black ink on white to pale ink on charcoal for the sample map. The WebP screenshots show Lighting VTT's lighting, effects, tokens, and interface.
 
 The interactive opening uses the same drawing, resized and contrast adjusted in `temple-ink-2400.webp`. The browser rotates and crops it, adds stonework, inverts the ink, and overlays moving light, a portal, and a Lightling. Wall segments follow the drawing.
 

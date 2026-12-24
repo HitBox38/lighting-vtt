@@ -63,7 +63,7 @@ export function SaveScene({ draft, className, onResume }: {
       {error && draft && <p role="alert">This tab couldn’t keep your draft. Allow site storage or sign in first, then choose your map again.</p>}
       {(selected || returning) && isLoaded && isSignedIn && (
         <Suspense fallback={<p role="status">Opening your map…</p>}>
-          <SaveDialog draft={selected} onClose={restored => {
+          <SaveDialog draft={selected ?? draft} onClose={restored => {
             setSelected(null);
             if (returning) {
               void navigate(pathname + search + "#try-map", { replace: true, preventScrollReset: true });

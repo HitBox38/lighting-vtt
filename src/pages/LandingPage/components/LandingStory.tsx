@@ -50,13 +50,12 @@ export function LandingStory({ hasMap }: { hasMap: boolean }) {
 
 export function LandingFooter() {
   return (
-    <>
-      <PublicFooter className="table-wrap" />
-      <div className="table-wrap table-credit">
+    <PublicFooter className="table-wrap">
+      <div className="table-credit">
         Adapted from <a href="https://dysonlogos.blog/2016/07/18/release-the-kraken-the-temple-complex-ruins/" target="_blank" rel="noreferrer">
           The Temple Complex Ruins by Dyson Logos
         </a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
       </div>
-    </>
+    </PublicFooter>
   );
 }

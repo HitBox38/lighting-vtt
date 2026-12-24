@@ -3,7 +3,7 @@ import { ArrowUpRight, Eclipse, RotateCcw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePostHog } from "@posthog/react";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
-import { pivot, reflectAt, seal, source } from "./mirror";
+import { mirrorAngle, pivot, reflectAt, seal, source } from "./mirror";
 import { LightSlider } from "./LightSlider";
 
 const initial = -34;
@@ -27,8 +27,7 @@ export function MirrorChamber() {
     const dx = event.clientX - left - width / 2;
     const dy = event.clientY - top - height / 2;
     if (Math.hypot(dx, dy) < 6) return;
-    const degrees = Math.round(Math.atan(dy / dx) * 180 / Math.PI);
-    rotate(Math.max(-58, Math.min(-2, degrees)));
+    rotate(mirrorAngle(dx, dy));
   }
 
   return (

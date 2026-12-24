@@ -1,9 +1,10 @@
 import { ArrowUpRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CookieSettingsDialog } from "@/components/organisms/CookieConsent/CookieConsent";
 import { cn } from "@/lib/utils";
 
-export function PublicFooter({ className }: { className?: string }) {
+export function PublicFooter({ className, children }: { className?: string; children?: ReactNode }) {
   return (
     <footer className={cn("mx-auto flex w-[min(1200px,calc(100%-80px))] flex-wrap items-center justify-between gap-[25px] py-[45px] max-[760px]:w-[calc(100%-32px)] max-[760px]:gap-5 max-[760px]:py-[30px]", className)}>
       <Link className="inline-flex shrink-0 items-center gap-2.5 text-base font-semibold tracking-[-0.6px] max-[760px]:gap-[7px]" to="/">
@@ -17,6 +18,7 @@ export function PublicFooter({ className }: { className?: string }) {
         <Link to="/terms">Terms &amp; conditions</Link>
         <Link to="/effects">Explore effects<ArrowUpRight size={14} aria-hidden="true" /></Link>
       </nav>
+      {children}
     </footer>
   );
 }

@@ -5,6 +5,13 @@ export const source = { x: 76, y: 229 };
 export const pivot = { x: 304, y: 229 };
 export const seal = { x: 526, y: 74 };
 
+export function mirrorAngle(dx: number, dy: number) {
+  const degrees = Math.atan2(dy, dx) * 180 / Math.PI;
+  // The two ends are interchangeable. Center the half-turn on the slider's midpoint.
+  const folded = (degrees + 300) % 180 - 120;
+  return Math.max(-58, Math.min(-2, Math.round(folded)));
+}
+
 // The illustration uses a single horizontal ray and the scene's reflection code.
 export function reflectAt(degrees: number) {
   const radians = degrees * Math.PI / 180;

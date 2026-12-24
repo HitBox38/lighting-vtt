@@ -419,6 +419,9 @@
   }
   .portal-next { font-size: 12px; right: calc(var(--table-edge) + 104px); padding-inline: 10px; }
 }
+@media (max-width: 760px) {
+  .table-header nav > span:last-child :is(button, a) { min-height: 44px; }
+}
 @media (max-width: 520px) {
   .table-actions { gap: 16px; font-size: 13px; }
   .table-actions > span > * { padding-inline: 14px; gap: 8px; min-height: 46px; }

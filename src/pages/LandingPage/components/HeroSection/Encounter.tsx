@@ -71,6 +71,7 @@ export function Encounter({ onPortalChange }: { onPortalChange(open: boolean): v
     let frame = 0;
 
     function render(point: Point) {
+      if (width <= 0 || height <= 0) return;
       const x = clamp(point.x, minX, width - 40);
       // Keep the draggable token above the pause, reset and next-step controls.
       const y = clamp(point.y, stacked ? 36 : 118, Math.max(height * .615, height - 110));
@@ -89,6 +90,8 @@ export function Encounter({ onPortalChange }: { onPortalChange(open: boolean): v
     function resize() {
       width = area.clientWidth;
       height = area.clientHeight;
+      // Keep the last invertible transform and world position while hidden.
+      if (width <= 0 || height <= 0) return;
       stacked = area.offsetTop > 0;
       const scale = stacked
         ? Math.min(width / 795, height / 554)

@@ -25,13 +25,16 @@ function Aperture({ light }: { light: MapLight }) {
 export function ProjectedMap({ image, lights }: Pick<PreviewProps, "image" | "lights">) {
   const id = useId();
   const { width, height } = image;
+  const blur = Math.min(BLUR_STRENGTH, Math.min(width, height) / 80);
+  const padding = 3 * blur;
   return (
     <div className={image.file ? "map-source" : "map-source sample-parchment"}>
       <img src={image.url} draggable={false} alt={image.file ? "Your local battlemap" : "The bridge and ruined halls of the temple, in black ink on parchment"} />
       <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" width="100%" height="100%">
         <defs>
-          <filter id={id + "-blur"}>
-            <feGaussianBlur stdDeviation={Math.min(BLUR_STRENGTH, Math.min(width, height) / 80)} />
+          <filter id={id + "-blur"} filterUnits="userSpaceOnUse"
+            x={-padding} y={-padding} width={width + 2 * padding} height={height + 2 * padding}>
+            <feGaussianBlur stdDeviation={blur} />
           </filter>
           <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}>
             <rect width="100%" height="100%" fill="white" />

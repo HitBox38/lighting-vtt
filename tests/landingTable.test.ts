@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { lightSchema } from "../shared/index";
 import { aim, aimAt, direction, initialLights, maxFileSize, moveLight, onMap, torch, validateMap } from "../src/pages/LandingPage/components/mapLights";
-import { reflectAt, seal } from "../src/pages/LandingPage/components/mirror";
+import { mirrorAngle, reflectAt, seal } from "../src/pages/LandingPage/components/mirror";
 
 test("both orientations use original pixels and produce lights the scene accepts", () => {
   for (const size of [{ width: 4096, height: 1024 }, { width: 900, height: 1600 }]) {
@@ -37,6 +37,16 @@ test("aiming a spotlight on the map follows the pointer without moving the lamp 
     expect(torch(updated)).toEqual(torch(lamp));
     expect(lightSchema.parse(updated)).toEqual(updated);
   }
+});
+
+test("dragging either end of the mirror across vertical stays at the lower limit", () => {
+  for (const dx of [-1, 0, 1]) {
+    expect(mirrorAngle(dx, -60)).toBe(-58);
+    expect(mirrorAngle(dx, 60)).toBe(-58);
+  }
+  expect(mirrorAngle(10, -10)).toBe(-45);
+  expect(mirrorAngle(-10, 10)).toBe(-45);
+  expect(mirrorAngle(10, 1)).toBe(-2);
 });
 
 test("the opening mirror setting misses, the seal is reachable by keyboard and the entire range reflects", () => {

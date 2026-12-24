@@ -545,7 +545,9 @@
   to { opacity: 1; scale: 1; }
 }
 .table-credit {
-  padding-block: 22px 32px;
+  order: 4;
+  width: 100%;
+  padding-top: 22px;
   border-top: 1px solid var(--lp-line);
   color: var(--lp-muted);
   font-size: 12px;

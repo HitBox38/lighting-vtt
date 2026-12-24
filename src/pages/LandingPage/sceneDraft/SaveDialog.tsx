@@ -35,6 +35,7 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
   const [name, setName] = useState(() => scene?.name.replace(/\.[^.]+$/, "").slice(0, MAX_SCENE_NAME_LENGTH) ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [created, setCreated] = useState<Id<"scenes"> | null>(null);
   const { userId } = useAuth();
   const { isAuthenticated, isLoading } = useConvexAuth();
@@ -48,7 +49,7 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
   useAnalyticsView(ANALYTICS_EVENTS.CreateSceneDialogOpened, "landing-scene", {}, !!scene);
 
   const close = () => {
-    if (busy) return;
+    if (submitting.current) return;
     forgetDraft();
     onClose(!draft && scene && file && !created ? { file, lights: scene.lights } : undefined);
   };
@@ -57,7 +58,9 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
   // or in response to the authentication redirect itself.
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!scene || !file || !userId || !isAuthenticated || busy || !name.trim()) return;
+    if (!scene || !file || !userId || !isAuthenticated || submitting.current || !name.trim()) return;
+    // Two submit events can reach this handler before React disables the button.
+    submitting.current = true;
     setBusy(true);
     setError("");
     const measurable = analyticsOperationGuard();
@@ -90,6 +93,7 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
       } else {
         setError("Map upload failed. Check your connection and use a PNG, JPEG or WebP up to 4 MB.");
       }
+      submitting.current = false;
       setBusy(false);
       return;
     }
@@ -127,7 +131,8 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
                 <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy || !!created}
                   onChange={event => {
                     const picked = event.target.files?.[0];
-                    const matches = picked?.name === scene.name && picked.size === scene.size && picked.type === scene.type;
+                    if (!picked) return;
+                    const matches = picked.name === scene.name && picked.size === scene.size && picked.type === scene.type;
                     setFile(matches ? picked : null);
                     setError(matches ? "" : "Choose the original map to keep your lights aligned.");
                   }} />
