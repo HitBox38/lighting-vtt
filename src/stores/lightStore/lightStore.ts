@@ -225,7 +225,10 @@ export const useLightStore = create<LightStoreState>()(
         }),
         activePresetId: syncedState.activePresetId,
       });
-      useTokenStore.getState().applySyncedTokens(syncedState.tokenTemplates, syncedState.tokens);
+      useTokenStore.getState().applySyncedTokens(
+        syncedState.tokenTemplates,
+        repairTokenPositions(syncedState.tokens),
+      );
     },
   })),
 );

@@ -1,10 +1,10 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
+import { isValidTokenPosition } from "../shared/index";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken } from "./lib/playerAuth";
 import { isGuestPlayerToken } from "../shared/playerSession";
-import { isValidTokenPosition } from "../shared/index";
 import { limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
 
 const DM_ONLINE_THRESHOLD_MS = 45_000;

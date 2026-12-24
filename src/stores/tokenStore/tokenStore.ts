@@ -109,7 +109,7 @@ export const useTokenStore = create<TokenStoreState>()(
       });
     },
     applySyncedTokens: (tokenTemplates, tokens) => {
-      set({ tokenTemplates, tokens: repairTokenPositions(tokens) });
+      set({ tokenTemplates, tokens });
     },
   })),
 );

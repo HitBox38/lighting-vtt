@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { ANALYTICS_EVENTS, errorCategory } from "@/lib/analytics";
+import { describeMutationError } from "@/lib/effects/errors";
 import { readGuestPlayerToken } from "@/lib/playerSession";
 
 export function useRemoteTokenMove(
@@ -35,10 +36,10 @@ export function useRemoteTokenMove(
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.RemotePlayerTokenMoveFailed, {
           ...context, error_category: errorCategory(error),
         });
-        const reason = error instanceof ConvexError && typeof error.data === "string" ? error.data : null;
-        toast.error(reason === "PLAYER_AUTH_REQUIRED"
+        toast.error(error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED"
           ? "Sign in as this player, or rejoin as a guest using the invite link."
-          : reason ?? "Couldn't move the token. Check that it is your turn and the token is assigned to you.");
+          : error instanceof ConvexError ? describeMutationError(error)
+          : "Couldn't move the token. Check that it is your turn and the token is assigned to you.");
       }
     })();
   };

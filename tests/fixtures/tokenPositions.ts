@@ -52,7 +52,7 @@ const token = (id = "hero") => {
 };
 let version = 0;
 const makeScene = (x: number, y: number) => ({
-  _id: "s", creatorId: "dm", lights: [], mirrors: [], effects: [], presets: [], tokenTemplates: [], updatedAt: ++version,
+  _id: "s", creatorId: "dm", isCreator: true, lights: [], mirrors: [], effects: [], presets: [], tokenTemplates: [], updatedAt: ++version,
   players: [{ id: "player", playerName: "Player", characterName: "Hero", tokenInstanceIds: ["hero"] }],
   tokens: [{ id: "hero", templateId: "template", x, y, size: 22, hidden: false }, { id: "other", templateId: "template", x: -30, y: 40 }],
 }) as unknown as Doc<"scenes">;
