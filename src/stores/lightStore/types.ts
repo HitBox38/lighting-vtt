@@ -54,7 +54,7 @@ export interface LightStoreState {
   setHoveredLightId: (id: string | null) => void;
   loadScene: (
     sceneId: string,
-    creatorId: string,
+    creatorId: string | null,
     lights: Light[],
     mirrors: Mirror[],
     effects: EffectInstance[],

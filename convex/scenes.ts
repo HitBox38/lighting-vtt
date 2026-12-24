@@ -1,6 +1,7 @@
 import { canReadScene } from "./lib/sceneAuth";
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { repairTokenPositions } from "../shared/index";
 import {
   effectInstanceValidator,
   lightValidator,
@@ -10,7 +11,8 @@ import {
   tokenTemplateValidator,
   tokenInstanceValidator,
 } from "./schema";
-import { assertCreatorMatchesIdentity } from "./lib/auth";
+import { creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
+import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGTH, MAX_SCENE_NAME_LENGTH } from "./lib/spamProtection";
 
@@ -31,13 +33,16 @@ export const getByCreatorId = query({
   },
 });
 
-/** Fetch a scene for its creator or a current authenticated player. */
+/** Fetch the full scene for its creator, or the player view for a current authenticated player. */
 export const getById = query({
   args: { id: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
-  returns: v.union(sceneDocValidator, v.null()),
+  returns: v.union(creatorSceneValidator, playerSceneValidator, v.null()),
   handler: async (ctx, args) => {
     const scene = await ctx.db.get(args.id);
-    return scene && await canReadScene(ctx, scene, args) ? scene : null;
+    if (!scene || !await canReadScene(ctx, scene, args)) return null;
+    return scene.creatorId === await getCurrentUserIdOrNull(ctx)
+      ? { ...scene, isCreator: true as const }
+      : toPlayerScene(scene);
   },
 });
 
@@ -109,7 +114,8 @@ export const update = mutation({
       mirrors: args.mirrors,
       effects,
       tokenTemplates: args.tokenTemplates,
-      tokens: args.tokens,
+      // Repair rather than refuse, so one bad token cannot block a DM's whole save.
+      tokens: repairTokenPositions(args.tokens),
       updatedAt: Date.now(),
     };
     assertSceneSize(scene, change);

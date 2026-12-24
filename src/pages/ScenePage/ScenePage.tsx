@@ -1,4 +1,3 @@
-import { useUser } from "@clerk/react";
 import { useSceneQuery } from "@/lib/hooks/useSceneQuery";
 import { RemotePlayerHud } from "@/components/organisms/RemotePlayerHud";
 import { GameCanvas } from "@/components/templates/GameCanvas";
@@ -12,9 +11,8 @@ import { useSyncedSceneState } from "@/pages/ScenePage/hooks/useSyncedSceneState
 
 export function ScenePage() {
   const { isGM, sceneId, remotePlayerId, isRemotePlayer, effectiveIsGM } = useSceneParams();
-  const { user } = useUser();
   const scene = useSceneQuery(sceneId, remotePlayerId);
-  const isSceneCreator = !!user && scene?.creatorId === user.id;
+  const isSceneCreator = scene?.isCreator === true;
   const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId);
 
   useSceneAnalytics({ sceneId, scene, isRemotePlayer, role: isRemotePlayer ? "remote_player" : effectiveIsGM && isSceneCreator ? "gm" : "player" });

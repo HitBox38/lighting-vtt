@@ -49,8 +49,19 @@ export function analyticsEnabled(): boolean {
     (analyticsEnvironment(window.location.host) !== "development" || import.meta.env?.VITE_ANALYTICS_DEBUG === "true");
 }
 
+/** Structured errors are classified by their `kind` first, then by their message. */
 export function errorCategory(error: unknown): string {
-  const value = error && typeof error === "object" && "data" in error ? String(error.data) : error instanceof Error ? error.message : "";
+  const data = error && typeof error === "object" && "data" in error ? error.data : error instanceof Error ? error.message : "";
+  if (!data || typeof data !== "object") return textCategory(String(data));
+  for (const field of ["kind", "message"]) {
+    const value: unknown = Reflect.get(data, field);
+    const category = typeof value === "string" ? textCategory(value) : "unknown";
+    if (category !== "unknown") return category;
+  }
+  return "unknown";
+}
+
+function textCategory(value: string): string {
   if (/auth|sign.?in|unauthorized/i.test(value)) return "authentication";
   if (/rate|too many|limit/i.test(value)) return "rate_or_capacity_limit";
   if (/permission|forbidden|access/i.test(value)) return "access_denied";

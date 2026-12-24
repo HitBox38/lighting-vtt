@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import type { TokenInstance } from "@shared/index";
 
-import type { Doc } from "../../../../convex/_generated/dataModel";
 import { getScenePlayers } from "@/pages/ScenePage/helpers";
+import type { SceneSnapshot } from "@/pages/ScenePage/types";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 export function usePlayerTokenPositions({
@@ -11,7 +11,7 @@ export function usePlayerTokenPositions({
   isGM,
   isRemotePlayer,
 }: {
-  scene: Doc<"scenes"> | null | undefined;
+  scene: SceneSnapshot | null | undefined;
   sceneLoaded: boolean;
   isGM: boolean;
   isRemotePlayer: boolean;

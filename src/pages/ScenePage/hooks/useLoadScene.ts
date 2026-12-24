@@ -2,18 +2,22 @@ import { useEffect, useRef } from "react";
 import type { Light, LightPreset, Mirror, TokenInstance, TokenTemplate } from "@shared/index";
 import type { EffectInstance } from "@shared/effects";
 
-import type { Doc } from "../../../../convex/_generated/dataModel";
+import { getSceneCreatorId } from "@/pages/ScenePage/helpers";
+import type { SceneSnapshot } from "@/pages/ScenePage/types";
 import { useLightStore } from "@/stores/lightStore/lightStore";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 export function useLoadScene(
-  scene: Doc<"scenes"> | null | undefined,
+  scene: SceneSnapshot | null | undefined,
   sceneId: string | null,
 ) {
   const loadScene = useLightStore((state) => state.loadScene);
   const loadSceneTokens = useTokenStore((state) => state.loadSceneTokens);
   const storeSceneId = useLightStore((state) => state.sceneId);
-  const sceneLoaded = storeSceneId === sceneId;
+  const storeCreatorId = useLightStore((state) => state.creatorId);
+  // Signing in or out switches between the full scene and the player view, so
+  // load again: the creator must never keep editing the player's subset.
+  const sceneLoaded = storeSceneId === sceneId && (!scene || storeCreatorId === getSceneCreatorId(scene));
   const lastAppliedUpdatedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -22,7 +26,7 @@ export function useLoadScene(
     }
     loadScene(
       sceneId,
-      scene.creatorId,
+      getSceneCreatorId(scene),
       (scene.lights ?? []) as Light[],
       (scene.mirrors ?? []) as Mirror[],
       (scene.effects ?? []) as EffectInstance[],
