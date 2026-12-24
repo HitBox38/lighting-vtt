@@ -3,6 +3,7 @@ import { useSceneQuery } from "@/lib/hooks/useSceneQuery";
 import { RemotePlayerHud } from "@/components/organisms/RemotePlayerHud";
 import { GameCanvas } from "@/components/templates/GameCanvas";
 import { getRemotePlayerInfo } from "@/pages/ScenePage/helpers";
+import { useAutosavePage } from "@/pages/ScenePage/hooks/useAutosavePage";
 import { useDmOnline } from "@/pages/ScenePage/hooks/useDmOnline";
 import { useLoadScene } from "@/pages/ScenePage/hooks/useLoadScene";
 import { usePlayerTokenPositions } from "@/pages/ScenePage/hooks/usePlayerTokenPositions";
@@ -15,9 +16,10 @@ export function ScenePage() {
   const { user } = useUser();
   const scene = useSceneQuery(sceneId, remotePlayerId);
   const isSceneCreator = !!user && scene?.creatorId === user.id;
-  const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId, isSceneCreator);
+  const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId);
 
   useSceneAnalytics({ sceneId, scene, isRemotePlayer, role: isRemotePlayer ? "remote_player" : effectiveIsGM && isSceneCreator ? "gm" : "player" });
+  useAutosavePage(sceneId, isSceneCreator);
   useSyncedSceneState({
     scene,
     sceneLoaded,

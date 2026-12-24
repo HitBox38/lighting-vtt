@@ -67,7 +67,8 @@ const advance = async (ms: number) => {
 const { setAnalyticsScene } = await import("../../src/lib/analyticsContext");
 const { useLightStore } = await import("../../src/stores/lightStore/lightStore");
 const { useTokenStore } = await import("../../src/stores/tokenStore/tokenStore");
-const { useLoadScene: showScene } = await import("../../src/pages/ScenePage/hooks/useLoadScene");
+const { useLoadScene: loadScene } = await import("../../src/pages/ScenePage/hooks/useLoadScene");
+const { useAutosavePage: trackPage } = await import("../../src/pages/ScenePage/hooks/useAutosavePage");
 
 let visits = 0;
 let isCreator = true;
@@ -77,7 +78,8 @@ const edit = (...ids: string[]) => useTokenStore.setState({ tokens: ids.map(toke
 const own = (id: string) => ({ lights: [{ id: `${id}-light` }], mirrors: [{ id: `${id}-mirror` }], tokenTemplates: [{ id: `${id}-template` }] });
 const render = (scene: object | null | undefined, id: string) => {
   rendered = [];
-  showScene(scene as never, id, isCreator);
+  loadScene(scene as never, id);
+  trackPage(id, isCreator && !!scene);
   commit();
 };
 /** Moves to a scene whose data has not arrived yet. */

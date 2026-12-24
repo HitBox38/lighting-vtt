@@ -4,13 +4,11 @@ import type { EffectInstance } from "@shared/effects";
 
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { useLightStore } from "@/stores/lightStore/lightStore";
-import { trackScenePage } from "@/stores/lightStore/persistScene";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 export function useLoadScene(
   scene: Doc<"scenes"> | null | undefined,
   sceneId: string | null,
-  isSceneCreator: boolean,
 ) {
   const loadScene = useLightStore((state) => state.loadScene);
   const loadSceneTokens = useTokenStore((state) => state.loadSceneTokens);
@@ -38,9 +36,6 @@ export function useLoadScene(
     );
     lastAppliedUpdatedAtRef.current = scene.updatedAt ?? null;
   }, [scene, sceneId, loadScene, loadSceneTokens, sceneLoaded]);
-
-  const editableSceneId = scene && isSceneCreator ? sceneId : null;
-  useEffect(() => trackScenePage(editableSceneId), [editableSceneId]);
 
   return { sceneLoaded, lastAppliedUpdatedAtRef };
 }
