@@ -14,6 +14,7 @@ interface PartyMembersSectionProps {
   activePlayerIds: Set<string>;
   sceneId: Id<"scenes">;
   creatorId: string;
+  hasInviteLink: boolean;
   assignedTokenIds: Set<string>;
   tokenTemplates: TokenTemplateDisplay[];
   tokenInstances: TokenInstanceDisplay[];
@@ -25,6 +26,7 @@ export function PartyMembersSection({
   activePlayerIds,
   sceneId,
   creatorId,
+  hasInviteLink,
   assignedTokenIds,
   tokenTemplates,
   tokenInstances,
@@ -58,6 +60,7 @@ export function PartyMembersSection({
                 player={player}
                 sceneId={sceneId}
                 creatorId={creatorId}
+                hasInviteLink={hasInviteLink}
                 isActive={activePlayerIds.has(player.id)}
                 assignedTokenIds={assignedTokenIds}
                 tokenTemplates={tokenTemplates}

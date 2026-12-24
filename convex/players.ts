@@ -64,6 +64,27 @@ export const regenerateInviteCode = mutation({
   },
 });
 
+/** Turn invites off. Seated players stay; new joins need a newly created code. */
+export const disableInvites = mutation({
+  args: {
+    sceneId: v.id("scenes"),
+    creatorId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await assertCreatorMatchesIdentity(ctx, args.creatorId);
+    const scene = await ctx.db.get(args.sceneId);
+    if (!scene) throw new Error("Scene not found");
+    if (scene.creatorId !== args.creatorId) {
+      throw new Error("Unauthorized: only the scene creator can turn off invites");
+    }
+
+    if (scene.inviteCode === undefined) return null;
+    await ctx.db.patch(args.sceneId, { inviteCode: undefined });
+    return null;
+  },
+});
+
 /** Look up a scene by its invite code. Returns null if not found. */
 export const getSceneByInviteCode = query({
   args: { inviteCode: v.string() },
@@ -260,12 +281,13 @@ export const updatePlayer = mutation({
   },
 });
 
-/** DM removes a player from a scene. */
+/** DM removes a player from a scene, optionally replacing the invite code with it. */
 export const removePlayer = mutation({
   args: {
     sceneId: v.id("scenes"),
     creatorId: v.string(),
     playerId: v.string(),
+    resetInvite: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -279,14 +301,19 @@ export const removePlayer = mutation({
     const players = scene.players ?? [];
     const nextPlayers = players.filter((p) => p.id !== args.playerId);
     if (nextPlayers.length === players.length) {
-      throw new Error("Player not found");
+      throw new ConvexError("That player was already removed.");
     }
 
     const activePlayerIds = (scene.activePlayerIds ?? []).filter(
       (id) => id !== args.playerId,
     );
 
-    await ctx.db.patch(args.sceneId, { players: nextPlayers, activePlayerIds });
+    await ctx.db.patch(args.sceneId, {
+      players: nextPlayers,
+      activePlayerIds,
+      // Invites that are off stay off.
+      ...(args.resetInvite && scene.inviteCode ? { inviteCode: generateInviteCode() } : {}),
+    });
     const session = await ctx.db.query("guestPlayerSessions")
       .withIndex("by_sceneId_and_playerId", (q) => q.eq("sceneId", args.sceneId).eq("playerId", args.playerId))
       .unique();
