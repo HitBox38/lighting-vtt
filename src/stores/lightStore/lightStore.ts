@@ -19,9 +19,15 @@ import {
   importEffects,
 } from "@/stores/lightStore/helpers";
 import { persistPreset, removePersistedPreset } from "@/stores/lightStore/persistScene";
+import { createPresetWrites } from "@/stores/lightStore/presetWrites";
 import { registerGmSync, registerPlayerSync } from "@/stores/lightStore/sync";
 import type { LightStoreState } from "@/stores/lightStore/types";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
+
+const presetWrites = createPresetWrites(
+  () => useLightStore.getState(),
+  (state) => useLightStore.setState(state),
+);
 
 export const useLightStore = create<LightStoreState>()(
   devtools((set, get) => ({
@@ -132,7 +138,8 @@ export const useLightStore = create<LightStoreState>()(
       };
       set({ presets: [...state.presets, newPreset], activePresetId: newPreset.id });
       if (state.sceneId && state.creatorId) {
-        persistPreset(state.sceneId, state.creatorId, newPreset, "new", state.presets.length + 1);
+        persistPreset(state.sceneId, state.creatorId, newPreset, "new", state.presets.length + 1,
+          presetWrites.track({ id: newPreset.id, preset: newPreset, activeBefore: state.activePresetId }));
       }
       return newPreset.id;
     },
@@ -151,7 +158,8 @@ export const useLightStore = create<LightStoreState>()(
       nextPresets[index] = updatedPreset;
       set({ presets: nextPresets });
       if (state.sceneId && state.creatorId) {
-        persistPreset(state.sceneId, state.creatorId, updatedPreset, "update", state.presets.length);
+        persistPreset(state.sceneId, state.creatorId, updatedPreset, "update", state.presets.length,
+          presetWrites.track({ id, preset: updatedPreset, activeBefore: state.activePresetId }));
       }
     },
     loadPreset: (id) => {
@@ -178,7 +186,8 @@ export const useLightStore = create<LightStoreState>()(
         activePresetId: state.activePresetId === id ? null : state.activePresetId,
       });
       if (state.sceneId && state.creatorId) {
-        removePersistedPreset(state.sceneId, state.creatorId, id);
+        removePersistedPreset(state.sceneId, state.creatorId, id,
+          presetWrites.track({ id, preset: null, activeBefore: state.activePresetId }));
       }
     },
     setHoveredLightId: (id) => set({ hoveredLightId: id }),
@@ -186,13 +195,15 @@ export const useLightStore = create<LightStoreState>()(
       const lightsCopy = cloneSerializable(lights);
       const mirrorsCopy = cloneSerializable(mirrors);
       const effectsCopy = importEffects(effects, "scene");
+      const presetsCopy = cloneSerializable(presets);
+      presetWrites.reset(presetsCopy);
       set({
         sceneId,
         creatorId,
         lights: lightsCopy,
         mirrors: mirrorsCopy,
         effects: effectsCopy,
-        presets: cloneSerializable(presets),
+        presets: presetsCopy,
         initialStateHash: computeStateHash(
           lightsCopy,
           mirrorsCopy,

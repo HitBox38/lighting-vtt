@@ -108,6 +108,10 @@ test("a scene stored above the size limit still loads and accepts changes that d
   await dm.mutation(api.players.setPlayerActive, { sceneId: id, creatorId: "dm", playerId: "p1", active: true });
   expect(await dm.mutation(api.players.createInviteCode, { sceneId: id, creatorId: "dm" })).toHaveLength(8);
   await dm.mutation(api.scenes.deletePreset, { id, creatorId: "dm", presetId: "preset-0" });
+  const remaining = (await t.run((ctx) => ctx.db.get(id)))!.presets;
+  // Another tab can ask to delete the same preset again.
+  await dm.mutation(api.scenes.deletePreset, { id, creatorId: "dm", presetId: "preset-0" });
+  expect((await t.run((ctx) => ctx.db.get(id)))!.presets).toEqual(remaining);
   await dm.mutation(api.scenes.update, { ...save, lights: moved.slice(0, 2400), tokens: stored.tokens! });
   expect((await t.run((ctx) => ctx.db.get(id)))!.lights).toHaveLength(2400);
 });
