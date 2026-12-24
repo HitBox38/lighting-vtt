@@ -4,7 +4,7 @@ import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet
 
 export function PlayersSheetHeader() {
   return (
-    <SheetHeader className="pb-2">
+    <SheetHeader className="px-0 pb-0">
       <SheetTitle className="flex items-center gap-2.5 text-lg">
         <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10">
           <Users className="size-4 text-primary" aria-hidden="true" />
