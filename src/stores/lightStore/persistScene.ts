@@ -63,6 +63,8 @@ interface SceneSession {
   savedHash: string | null;
   /** The newest save that has no result yet. */
   inFlight: { hash: string } | null;
+  /** All saves without a result; until they settle, `savedHash` can still change. */
+  unresolved: number;
   failed: boolean;
   /** The scene as last scheduled, until its save starts. */
   waiting: ReturnType<typeof readScene> | null;
@@ -82,12 +84,23 @@ const readScene = (sceneId: string, creatorId: string, lightStore: LightStoreApi
 const hashScene = (scene: ReturnType<typeof readScene>) =>
   computeStateHash(scene.lights, scene.mirrors, scene.effects, scene.tokenTemplates, scene.tokens);
 
+let sendWaitingEdit = () => {};
+
+/** Saves an edit without the usual pause. Player moves stop reaching the stores once the scene page closes, so a later save could undo them. */
+export const saveWaitingEdit = () => sendWaitingEdit();
+
 export const createScenePersister = (lightStore: LightStoreApi, tokenStore: TokenStoreApi) => {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let savedDisplayTimer: ReturnType<typeof setTimeout> | null = null;
   let session: SceneSession | null = null;
   /** When a rate-limited save may be sent again; 0 when none is waiting. */
   let retryAt = 0;
+  /** The last save sent for each scene, across sessions. */
+  const newestSaves = new Map<string, object>();
+
+  /** What the server will hold once every save has its result; null when that is unknown. */
+  const expectedHash = (owner: SceneSession) =>
+    owner.inFlight ? owner.inFlight.hash : owner.unresolved ? null : owner.savedHash;
 
   /** Every change goes through here, so an earlier "saved" never replaces a newer status. */
   const setStatus = (saveStatus: LightStoreState["saveStatus"]) => {
@@ -100,6 +113,8 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   const send = (owner: SceneSession, scene: ReturnType<typeof readScene>) => {
     const save = { hash: hashScene(scene) };
     owner.inFlight = save;
+    owner.unresolved++;
+    newestSaves.set(owner.sceneId, save);
     if (session === owner) setStatus("saving");
 
     const { context } = owner;
@@ -109,13 +124,10 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     convexClient
       .mutation(api.scenes.update, scene)
       .then(() => {
+        owner.unresolved--;
         owner.savedHash = save.hash;
         if (measurable() && !owner.trackedEdit) owner.trackedEdit = capture(ANALYTICS_EVENTS.SceneEditPersisted, properties);
-        if (owner.inFlight !== save) {
-          // A rejection can overtake this result, so an undo made since then may still need sending.
-          if (session === owner && !owner.inFlight && !owner.failed) schedulePersist();
-          return;
-        }
+        if (owner.inFlight !== save) return;
         owner.inFlight = null;
         owner.failed = false;
         if (measurable() && owner.trackedFailure) capture(ANALYTICS_EVENTS.SceneAutosaveRecovered, properties);
@@ -125,6 +137,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         setStatus("saved");
       })
       .catch((error) => {
+        owner.unresolved--;
         console.error("Auto-save failed:", error);
         // A newer save carries this one's changes and decides the status.
         if (owner.inFlight !== save) return;
@@ -135,8 +148,10 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
             retryAt = retry;
             schedulePersist();
           } else {
-            // If the scene was opened again meanwhile, its newer state must not be replaced.
-            setTimeout(() => { if (session?.sceneId !== owner.sceneId) send(owner, scene); }, retry - Date.now());
+            // If the scene was opened or saved again meanwhile, its newer state must not be replaced.
+            setTimeout(() => {
+              if (session?.sceneId !== owner.sceneId && newestSaves.get(owner.sceneId) === save) send(owner, scene);
+            }, retry - Date.now());
           }
           return;
         }
@@ -161,7 +176,23 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     setStatus("idle");
     // Losing the creator's view of the same scene means signing out, and only the creator can save.
     if (!left.waiting || nextSceneId === left.sceneId) return;
-    if (hashScene(left.waiting) !== (left.inFlight?.hash ?? left.savedHash)) send(left, left.waiting);
+    if (hashScene(left.waiting) !== expectedHash(left)) send(left, left.waiting);
+  };
+
+  const saveCurrent = (owner: SceneSession) => {
+    const { sceneId, creatorId } = lightStore.getState();
+    if (session !== owner || owner.sceneId !== sceneId || owner.creatorId !== creatorId) return;
+    owner.waiting = null;
+    const scene = readScene(sceneId, creatorId, lightStore, tokenStore);
+    if (hashScene(scene) !== expectedHash(owner)) {
+      send(owner, scene);
+      return;
+    }
+    // A save on its way reports its own result.
+    if (owner.inFlight) return;
+    if (retryAt || owner.failed) setStatus("idle");
+    retryAt = 0;
+    owner.failed = owner.trackedFailure = false;
   };
 
   const schedulePersist = () => {
@@ -171,7 +202,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
 
     const context = getAnalyticsContext();
     const owner = session ??= {
-      sceneId, creatorId, savedHash: initialStateHash, inFlight: null, failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
+      sceneId, creatorId, savedHash: initialStateHash, inFlight: null, unresolved: 0, failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
     };
     // Retries can be scheduled from another page, which is not a visit to this scene.
     if (context.scene_visit_id && context.scene_visit_id !== owner.context.scene_visit_id) {
@@ -181,24 +212,14 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     owner.waiting = readScene(sceneId, creatorId, lightStore, tokenStore);
 
     if (persistTimer) clearTimeout(persistTimer);
-    persistTimer = setTimeout(() => {
-      const current = lightStore.getState();
-      if (current.sceneId !== sceneId || current.creatorId !== creatorId) return;
-      owner.waiting = null;
-      const scene = readScene(sceneId, creatorId, lightStore, tokenStore);
-      const hash = hashScene(scene);
+    persistTimer = setTimeout(() => saveCurrent(owner), Math.max(DEBOUNCE_DELAY, retryAt - Date.now()));
+  };
 
-      // A save on its way reports its own result; undoing it must be sent as well.
-      if (owner.inFlight) {
-        if (hash === owner.inFlight.hash) return;
-      } else if (hash === owner.savedHash) {
-        if (retryAt || owner.failed) setStatus("idle");
-        retryAt = 0;
-        owner.failed = false;
-        return;
-      }
-      send(owner, scene);
-    }, Math.max(DEBOUNCE_DELAY, retryAt - Date.now()));
+  sendWaitingEdit = () => {
+    // A rate-limited save keeps its own wait.
+    if (!session?.waiting || retryAt > Date.now()) return;
+    if (persistTimer) clearTimeout(persistTimer);
+    saveCurrent(session);
   };
   return schedulePersist;
 };

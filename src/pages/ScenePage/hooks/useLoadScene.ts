@@ -4,6 +4,7 @@ import type { EffectInstance } from "@shared/effects";
 
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { useLightStore } from "@/stores/lightStore/lightStore";
+import { saveWaitingEdit } from "@/stores/lightStore/persistScene";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 export function useLoadScene(
@@ -36,6 +37,8 @@ export function useLoadScene(
     );
     lastAppliedUpdatedAtRef.current = scene.updatedAt ?? null;
   }, [scene, sceneId, loadScene, loadSceneTokens, sceneLoaded]);
+
+  useEffect(() => saveWaitingEdit, []);
 
   return { sceneLoaded, lastAppliedUpdatedAtRef };
 }
