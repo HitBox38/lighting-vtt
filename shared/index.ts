@@ -163,6 +163,15 @@ export const MAX_TOKEN_COORDINATE = 1_000_000;
 export const isValidTokenPosition = ({ x, y }: { x: number; y: number }): boolean =>
   Math.abs(x) <= MAX_TOKEN_COORDINATE && Math.abs(y) <= MAX_TOKEN_COORDINATE;
 
+/** Just inside the top-left corner of the map. */
+const FALLBACK_TOKEN_POSITION = { x: 100, y: 100 };
+
+/** Move tokens whose stored position cannot be drawn or edited back onto the map. */
+export const repairTokenPositions = <T extends { x: number; y: number }>(tokens: T[]): T[] =>
+  tokens.map((token) =>
+    isValidTokenPosition(token) ? token : { ...token, ...FALLBACK_TOKEN_POSITION },
+  );
+
 // --- SCENE PLAYERS ---
 
 export const scenePlayerSchema = z

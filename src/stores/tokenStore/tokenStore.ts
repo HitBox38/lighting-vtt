@@ -1,14 +1,14 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import { isValidTokenPosition, tokenInstanceSchema, tokenTemplateSchema } from "@shared/index";
+import {
+  isValidTokenPosition,
+  repairTokenPositions,
+  tokenInstanceSchema,
+  tokenTemplateSchema,
+} from "@shared/index";
 
 import { cloneSerializable } from "@/lib/clone";
-import {
-  buildTokenInstance,
-  buildTokenTemplate,
-  repairTokenPositions,
-  rollD20,
-} from "@/stores/tokenStore/helpers";
+import { buildTokenInstance, buildTokenTemplate, rollD20 } from "@/stores/tokenStore/helpers";
 import type { TokenStoreState } from "@/stores/tokenStore/types";
 
 export const useTokenStore = create<TokenStoreState>()(
@@ -46,7 +46,7 @@ export const useTokenStore = create<TokenStoreState>()(
         };
       }),
     addTokenInstance: (templateId, x, y) => {
-      if (!get().tokenTemplates.some((template) => template.id === templateId)) {
+      if (!isValidTokenPosition({ x, y }) || !get().tokenTemplates.some((template) => template.id === templateId)) {
         return "";
       }
       const token = buildTokenInstance(templateId, x, y);

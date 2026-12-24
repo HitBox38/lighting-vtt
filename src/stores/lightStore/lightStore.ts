@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import { lightSchema, mirrorSchema, type Light, type LightPreset, type Mirror } from "@shared/index";
+import {
+  lightSchema,
+  mirrorSchema,
+  repairTokenPositions,
+  type Light,
+  type LightPreset,
+  type Mirror,
+} from "@shared/index";
 import {
   EFFECT_LIMITS,
   clampEffectRadius,
@@ -21,7 +28,6 @@ import {
 import { persistPreset, removePersistedPreset } from "@/stores/lightStore/persistScene";
 import { registerGmSync, registerPlayerSync } from "@/stores/lightStore/sync";
 import type { LightStoreState } from "@/stores/lightStore/types";
-import { repairTokenPositions } from "@/stores/tokenStore/helpers";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 export const useLightStore = create<LightStoreState>()(

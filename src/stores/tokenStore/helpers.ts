@@ -1,5 +1,4 @@
 import {
-  isValidTokenPosition,
   type TokenInstance,
   tokenInstanceSchema,
   type TokenTemplate,
@@ -24,15 +23,6 @@ export const buildTokenInstance = (templateId: string, x: number, y: number): To
     y,
   });
 };
-
-/** Just inside the top-left corner of the map. */
-const FALLBACK_TOKEN_POSITION = { x: 100, y: 100 };
-
-/** Move tokens whose stored position cannot be drawn or edited back onto the map. */
-export const repairTokenPositions = (tokens: TokenInstance[]): TokenInstance[] =>
-  tokens.map((token) =>
-    isValidTokenPosition(token) ? token : { ...token, ...FALLBACK_TOKEN_POSITION },
-  );
 
 export const getTokenStateHash = (
   tokenTemplates: TokenTemplate[],

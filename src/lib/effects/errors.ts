@@ -8,9 +8,10 @@ import { ConvexError } from "convex/values";
  * Only `<message>` is meaningful to the user; the rest is noise in a toast.
  */
 export function describeMutationError(error: unknown, fallback = "Something went wrong"): string {
+  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
   if (error instanceof ConvexError && error.data && typeof error.data === "object") {
-    if (error.data.kind === "RateLimited") return "Publishing allowance reached. Your version is saved; retry when the countdown ends.";
     if (typeof error.data.message === "string") return error.data.message;
+    if (error.data.kind === "RateLimited") return "Publishing allowance reached. Your version is saved; retry when the countdown ends.";
   }
   if (!(error instanceof Error)) return fallback;
   const raw = error.message;

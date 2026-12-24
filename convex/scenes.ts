@@ -1,6 +1,7 @@
 import { canReadScene } from "./lib/sceneAuth";
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { repairTokenPositions } from "../shared/index";
 import {
   effectInstanceValidator,
   lightValidator,
@@ -103,7 +104,8 @@ export const update = mutation({
       mirrors: args.mirrors,
       effects,
       tokenTemplates: args.tokenTemplates,
-      tokens: args.tokens,
+      // Repair rather than refuse, so one bad token cannot block a DM's whole save.
+      tokens: repairTokenPositions(args.tokens),
       updatedAt: Date.now(),
     });
 

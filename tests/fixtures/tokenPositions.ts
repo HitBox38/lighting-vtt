@@ -119,6 +119,15 @@ if (scenario === "live") {
   }
   await render(makeScene(-60, 70));
   assert.deepEqual(token(), { x: -60, y: 70 }, "valid moves still arrive");
+  const store = useTokenStore.getState();
+  const templateId = store.addTokenTemplate({ name: "Hero", imageUrl: "https://test.invalid/hero.png", imageKey: "hero", borderColor: "#ffffff" });
+  const count = useTokenStore.getState().tokens.length;
+  for (const value of unusable) {
+    assert.equal(store.addTokenInstance(templateId, value, 5), "", "a token cannot be placed at an unusable position");
+    assert.equal(store.addTokenInstance(templateId, 5, value), "");
+  }
+  assert.equal(useTokenStore.getState().tokens.length, count);
+  assert.notEqual(store.addTokenInstance(templateId, MAX_TOKEN_COORDINATE, -MAX_TOKEN_COORDINATE), "");
 }
 
 if (scenario === "autosave") {
@@ -148,9 +157,12 @@ if (scenario === "remote-move") {
   moveToken!("hero", 30, 40);
   await settle();
   assert.deepEqual([moves[0].x, moves[0].y, toasts.length], [30, 40, 0]);
+  // Over a real connection only `data` holds the written text; `message` is transport detail.
+  const serverError = (data: string) =>
+    Object.assign(new ConvexError("[CONVEX M(players:moveToken)] [Request ID: test] Server Error\n  Called by client"), { data });
   for (const [error, message] of [
-    [new ConvexError("Invalid token position. Move it closer."), /^Invalid token position\. Move it closer\.$/],
-    [new ConvexError("PLAYER_AUTH_REQUIRED"), /^Sign in as this player/],
+    [serverError("Invalid token position. Move it closer."), /^Invalid token position\. Move it closer\.$/],
+    [serverError("PLAYER_AUTH_REQUIRED"), /^Sign in as this player/],
     [new Error("Server Error"), /^Couldn't move the token/],
   ] as const) {
     moveError = error;

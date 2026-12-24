@@ -62,6 +62,16 @@ test("token moves reject non-finite and out-of-range positions without writing",
   }
 });
 
+test("saving a scene stores usable token positions and leaves valid ones alone", async () => {
+  const { t, sceneId, scene } = await setup();
+  const dm = t.withIdentity({ subject: "dm" });
+  const valid = [{ x: -250.5, y: 40 }, { x: MAX_TOKEN_COORDINATE, y: -MAX_TOKEN_COORDINATE }];
+  const unusable = [NaN, Infinity, -Infinity, MAX_TOKEN_COORDINATE + 1].flatMap((value) => [{ x: value, y: 5 }, { x: 5, y: value }]);
+  const tokens = [...valid, ...unusable].map((position, index) => ({ id: `token-${index}`, templateId: "template", ...position, hidden: true }));
+  await dm.mutation(api.scenes.update, { id: sceneId, creatorId: "dm", lights: [], mirrors: [], tokenTemplates: [], tokens });
+  expect((await scene())?.tokens).toEqual(tokens.map((token, index) => index < valid.length ? token : { ...token, x: 100, y: 100 }));
+});
+
 test("legacy guest entries without a private session cannot be reclaimed using their public ID", async () => {
   const { t, sceneId, move, scene } = await setup();
   await t.run((ctx) => ctx.db.patch(sceneId, {
