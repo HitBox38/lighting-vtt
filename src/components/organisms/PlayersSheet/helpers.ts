@@ -48,5 +48,11 @@ export const resolveUnassignedTokens = (
 };
 
 /** Only `ConvexError` text is written for people; other server errors are noise. */
-export const getActionErrorMessage = (error: unknown, fallback: string): string =>
-  error instanceof ConvexError && typeof error.data === "string" ? error.data : fallback;
+export const getActionErrorMessage = (error: unknown, fallback: string): string => {
+  if (!(error instanceof ConvexError)) return fallback;
+  const data: unknown = error.data;
+  if (typeof data === "string") return data;
+  return data && typeof data === "object" && "message" in data && typeof data.message === "string"
+    ? data.message
+    : fallback;
+};

@@ -66,7 +66,7 @@ export function PlayersSheet({ sceneId }: PlayersSheetProps) {
                 activePlayerIds={activePlayerIds}
                 sceneId={sceneId as Id<"scenes">}
                 creatorId={creatorId}
-                hasInviteLink={Boolean(scene?.inviteCode)}
+                hasInviteLink={Boolean(scene && "inviteCode" in scene && scene.inviteCode)}
                 assignedTokenIds={assignedTokenIds}
                 tokenTemplates={tokenTemplates.map((template) => ({
                   id: template.id,

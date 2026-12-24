@@ -88,7 +88,7 @@ export function ActiveInviteLink({
       </div>
       <div className="flex items-center justify-between gap-3">
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Resetting or turning off the link does not remove players who already joined.
+          Turning invites off or resetting stops this link for good. Players who already joined stay.
         </p>
         <Button size="xs" variant="outline" onClick={onTurnOff} disabled={isPending}>
           Turn off invites

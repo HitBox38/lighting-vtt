@@ -78,6 +78,7 @@ export const disableInvites = mutation({
       throw new Error("Unauthorized: only the scene creator can turn off invites");
     }
 
+    if (scene.inviteCode === undefined) return null;
     await ctx.db.patch(args.sceneId, { inviteCode: undefined });
     return null;
   },
