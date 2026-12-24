@@ -42,7 +42,7 @@ export function createUploadRouter(
         if (reservationId === null) {
           throw new UploadThingError({
             code: "FORBIDDEN",
-            message: "Your 500 MB image storage is full. Delete token images you no longer need, then try again.",
+            message: "Your 500 MB image storage is full. Delete token images you no longer need, or ask us for help through Feedback.",
           });
         }
         return { ownerId, reservationId };
