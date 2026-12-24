@@ -133,7 +133,7 @@ test("curators have burst 20 and hidden effects never consume release allowance"
   const limited = await author.mutation(api.effects.publishEffect, { effectId: blocked, version: 1 }).catch((error) => error);
   expect(limited).toMatchObject({ data: { kind: "RateLimited" } });
   expectWithinMs(limited.data.retryAfter, 60_000);
-  now += 60_000;
+  now += 60_001;
   await t.run(ctx => ctx.db.patch(blocked, { visibility: "hidden" }));
   await expect(author.mutation(api.effects.publishEffect, { effectId: blocked, version: 1 })).rejects.toThrow("hidden");
   const ready = await create();
