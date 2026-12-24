@@ -15,7 +15,7 @@ import type { LightStoreApi, LightStoreState, TokenStoreApi } from "@/stores/lig
 const presetFailureReason = (error: unknown) =>
   error instanceof ConvexError ? describeMutationError(error) : "Check your connection and try again.";
 
-export const persistPreset = (sceneId: string, creatorId: string, preset: LightPreset, operation: "new" | "update", count: number): void => {
+export const persistPreset = (sceneId: string, creatorId: string, preset: LightPreset, operation: "new" | "update", count: number, onAnswer?: (saved: boolean) => void): void => {
   const measurable = analyticsOperationGuard();
   convexClient
     .mutation(api.scenes.savePreset, {
@@ -23,8 +23,12 @@ export const persistPreset = (sceneId: string, creatorId: string, preset: LightP
       creatorId,
       preset,
     })
-    .then(() => measurable() && capture(operation === "new" ? ANALYTICS_EVENTS.PresetSavedNew : ANALYTICS_EVENTS.PresetUpdatedCurrent, { scene_id: sceneId, role: "gm", preset_count_bucket: toCountBucket(count) }))
+    .then(() => {
+      onAnswer?.(true);
+      if (measurable()) capture(operation === "new" ? ANALYTICS_EVENTS.PresetSavedNew : ANALYTICS_EVENTS.PresetUpdatedCurrent, { scene_id: sceneId, role: "gm", preset_count_bucket: toCountBucket(count) });
+    })
     .catch((error) => {
+      onAnswer?.(false);
       if (measurable()) capture(ANALYTICS_EVENTS.PresetMutationFailed, { scene_id: sceneId, role: "gm", operation, error_category: errorCategory(error) });
       console.error("Failed to persist preset:", error);
       toast.error(`Preset not saved. ${presetFailureReason(error)}`);
@@ -35,6 +39,7 @@ export const removePersistedPreset = (
   sceneId: string,
   creatorId: string,
   presetId: string,
+  onAnswer?: (saved: boolean) => void,
 ): void => {
   const measurable = analyticsOperationGuard();
   convexClient
@@ -43,8 +48,12 @@ export const removePersistedPreset = (
       creatorId,
       presetId,
     })
-    .then(() => measurable() && capture(ANALYTICS_EVENTS.PresetDeleted, { scene_id: sceneId, role: "gm" }))
+    .then(() => {
+      onAnswer?.(true);
+      if (measurable()) capture(ANALYTICS_EVENTS.PresetDeleted, { scene_id: sceneId, role: "gm" });
+    })
     .catch((error) => {
+      onAnswer?.(false);
       if (measurable()) capture(ANALYTICS_EVENTS.PresetMutationFailed, { scene_id: sceneId, role: "gm", operation: "delete", error_category: errorCategory(error) });
       console.error("Failed to delete preset:", error);
       toast.error(`Preset not deleted. ${presetFailureReason(error)}`);
