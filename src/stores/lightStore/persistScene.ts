@@ -10,7 +10,7 @@ import { ANALYTICS_EVENTS, capture, errorCategory, toCountBucket } from "@/lib/a
 import { convexClient } from "@/lib/convex";
 import { describeMutationError, mutationRetryAt } from "@/lib/effects/errors";
 import { computeStateHash } from "@/stores/lightStore/helpers";
-import type { LightStoreApi, TokenStoreApi } from "@/stores/lightStore/types";
+import type { LightStoreApi, LightStoreState, TokenStoreApi } from "@/stores/lightStore/types";
 
 const presetFailureReason = (error: unknown) =>
   error instanceof ConvexError ? describeMutationError(error) : "Check your connection and try again.";
@@ -65,6 +65,15 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   let failed = false;
   /** When a rate-limited save may be sent again; 0 when none is waiting. */
   let retryAt = 0;
+  /** The newest save that has no result yet. */
+  let inFlight: { hash: string } | null = null;
+
+  /** Every change goes through here, so an earlier "saved" never replaces a newer status. */
+  const setStatus = (saveStatus: LightStoreState["saveStatus"]) => {
+    if (savedDisplayTimer) clearTimeout(savedDisplayTimer);
+    savedDisplayTimer = saveStatus === "saved" ? setTimeout(() => setStatus("idle"), SAVED_DISPLAY_DURATION) : null;
+    lightStore.setState({ saveStatus });
+  };
 
   const schedulePersist = () => {
     const state = lightStore.getState();
@@ -78,7 +87,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
 
     const { sceneId, creatorId } = state;
     const context = getAnalyticsContext();
-    if (lastScene !== sceneId || lastVisit !== context.scene_visit_id) { lastScene = sceneId; lastVisit = context.scene_visit_id; lastPersistedHash = null; trackedEdit = false; failed = false; }
+    if (lastScene !== sceneId || lastVisit !== context.scene_visit_id) { lastScene = sceneId; lastVisit = context.scene_visit_id; lastPersistedHash = null; trackedEdit = false; failed = false; inFlight = null; setStatus("idle"); }
 
     persistTimer = setTimeout(() => {
       const current = lightStore.getState();
@@ -92,16 +101,19 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         currentTokens.tokens,
       );
 
-      if (
-        currentHash === lastPersistedHash ||
-        (currentHash === current.initialStateHash && lastPersistedHash === null)
-      ) {
-        if (retryAt) lightStore.setState({ saveStatus: "idle" });
+      // A save on its way reports its own result; undoing it must be sent as well.
+      if (inFlight) {
+        if (currentHash === inFlight.hash) return;
+      } else if (currentHash === (lastPersistedHash ?? current.initialStateHash)) {
+        if (retryAt || failed) setStatus("idle");
         retryAt = 0;
+        failed = false;
         return;
       }
 
-      lightStore.setState({ saveStatus: "saving" });
+      const save = { hash: currentHash };
+      inFlight = save;
+      setStatus("saving");
 
       const measurableSave = analyticsOperationGuard();
       convexClient
@@ -117,22 +129,20 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         .then(() => {
           if (lightStore.getState().sceneId !== sceneId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
           if (measurableSave() && !trackedEdit) trackedEdit = capture(ANALYTICS_EVENTS.SceneEditPersisted, { ...context, scene_id: sceneId, role: "gm" });
+          lastPersistedHash = currentHash;
+          if (inFlight !== save) return;
+          inFlight = null;
           if (measurableSave() && failed) capture(ANALYTICS_EVENTS.SceneAutosaveRecovered, { ...context, scene_id: sceneId, role: "gm" });
           failed = false;
           retryAt = 0;
-          lastPersistedHash = currentHash;
-          lightStore.setState({ saveStatus: "saved" });
-
-          if (savedDisplayTimer) {
-            clearTimeout(savedDisplayTimer);
-          }
-          savedDisplayTimer = setTimeout(() => {
-            lightStore.setState({ saveStatus: "idle" });
-          }, SAVED_DISPLAY_DURATION);
+          setStatus("saved");
         })
         .catch((error) => {
           console.error("Auto-save failed:", error);
           if (lightStore.getState().sceneId !== sceneId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
+          // A newer save carries this one's changes and decides the status.
+          if (inFlight !== save) return;
+          inFlight = null;
           const retry = mutationRetryAt(error);
           if (retry !== null) {
             retryAt = retry;
@@ -141,7 +151,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
           }
           if (measurableSave() && !failed) capture(ANALYTICS_EVENTS.SceneAutosaveFailed, { ...context, scene_id: sceneId, role: "gm", error_category: errorCategory(error) });
           failed = true;
-          lightStore.setState({ saveStatus: "error" });
+          setStatus("error");
           // Expected rejections explain what to change; the next edit saves again.
           if (error instanceof ConvexError) toast.error(describeMutationError(error), { id: SAVE_ERROR_TOAST });
         });

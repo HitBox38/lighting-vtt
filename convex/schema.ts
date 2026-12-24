@@ -277,6 +277,16 @@ export default defineSchema({
     lastSeen: v.number(),
   }).index("by_sceneId", ["sceneId"]),
 
+  /**
+   * Signed-in players of a scene, so presence can authorize them without the scene.
+   * Rows are added when an account joins (or on the scene's first heartbeat) and
+   * deleted with the roster entry. The roster stays authoritative when a row is missing.
+   */
+  scenePlayerAccounts: defineTable({
+    sceneId: v.id("scenes"),
+    clerkUserId: v.string(),
+  }).index("by_sceneId_and_clerkUserId", ["sceneId", "clerkUserId"]),
+
   // Private capabilities never appear in a scene document or public player roster.
   guestPlayerSessions: defineTable({
     sceneId: v.id("scenes"),

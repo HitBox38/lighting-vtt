@@ -47,9 +47,9 @@ async function setup() {
   const t = convexTest(schema, modules);
   await registerRateLimiter(t);
   const account = (subject: string) => t.withIdentity({ subject });
-  const request = (subject: string, size: number, count = 1) => account(subject).fetch("/api/uploadthing?slug=imageUploader&actionType=upload", {
+  const request = (subject: string, size: number, count = 1, file = { name: "map.png", type: "image/png" }) => account(subject).fetch("/api/uploadthing?slug=imageUploader&actionType=upload", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ files: Array.from({ length: count }, () => ({ name: "map.png", type: "image/png", size })), input: null }),
+    body: JSON.stringify({ files: Array.from({ length: count }, () => ({ ...file, size })), input: null }),
   });
   const complete = (metadata: Record<string, unknown>, key: string, size: number) => {
     const url = `https://files.invalid/${key}`;
@@ -161,4 +161,38 @@ test("requests that can never succeed reserve nothing", async () => {
   }
   expect(await usage("alice")).toBeNull();
   expect(issued).toHaveLength(0);
+});
+
+test("uploads refused after the storage check release their reservation", async () => {
+  const { request, usage } = await setup();
+  expect((await request("alice", MB)).status).toBe(200);
+  const active = (await usage("alice"))!.reservations;
+  expect(active).toHaveLength(1);
+  const refusedFiles = [
+    { name: "rules.pdf", type: "application/pdf" },
+    { name: "intro.mp4", type: "video/mp4" },
+    { name: "map.unknown", type: "" },
+  ];
+  for (const file of refusedFiles) {
+    expect((await request("alice", 16 * MB, 1, file)).status).toBe(400);
+    expect((await usage("alice"))!.reservations).toEqual(active);
+  }
+  const token = process.env.UPLOADTHING_TOKEN;
+  for (const broken of [undefined, "not-a-token"]) {
+    if (broken === undefined) delete process.env.UPLOADTHING_TOKEN;
+    else process.env.UPLOADTHING_TOKEN = broken;
+    expect((await request("alice", 16 * MB)).status).toBe(500);
+    expect((await usage("alice"))!.reservations).toEqual(active);
+  }
+  process.env.UPLOADTHING_TOKEN = token;
+  expect(issued).toHaveLength(1);
+});
+
+test("refused uploads never use up an account's storage", async () => {
+  const { request, store } = await setup();
+  await store("alice", "existing", LIMIT - 16 * MB);
+  for (let i = 0; i < 5; i++) {
+    expect((await request("alice", 16 * MB, 1, { name: "rules.pdf", type: "application/pdf" })).status).toBe(400);
+  }
+  expect((await request("alice", 16 * MB)).status).toBe(200);
 });

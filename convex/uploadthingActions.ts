@@ -40,11 +40,18 @@ export const handleRequest = internalAction({
     headersEntries: string[][];
     body: string;
   }> => {
+    let release = null as (() => Promise<unknown>) | null;
     const utHandler = createRouteHandler({
       router: createUploadRouter(args.ownerId,
         (upload) => ctx.runMutation(internal.uploads.recordCompleted, upload),
         (ownerId) => spamLimiter.limit(ctx, "uploadFile", { key: ownerId }),
-        (ownerId, bytes) => ctx.runMutation(internal.uploads.reserve, { ownerId, bytes }),
+        async (ownerId, bytes) => {
+          const reservationId = await ctx.runMutation(internal.uploads.reserve, { ownerId, bytes });
+          if (reservationId !== null) {
+            release = () => ctx.runMutation(internal.uploads.releaseReservation, { ownerId, reservationId });
+          }
+          return reservationId;
+        },
       ),
     });
     const reqHeaders = new Headers(
@@ -57,19 +64,26 @@ export const handleRequest = internalAction({
       body: args.method !== "GET" && args.method !== "HEAD" ? args.body : undefined,
     });
 
-    const response = await utHandler(request);
-    const responseBody = await response.text();
+    let accepted = false;
+    try {
+      const response = await utHandler(request);
+      const responseBody = await response.text();
 
-    const responseHeaders: Array<Array<string>> = [];
-    response.headers.forEach((value, key) => {
-      responseHeaders.push([key, value]);
-    });
+      const responseHeaders: Array<Array<string>> = [];
+      response.headers.forEach((value, key) => {
+        responseHeaders.push([key, value]);
+      });
 
-    return {
-      status: response.status,
-      headersEntries: responseHeaders,
-      body: responseBody,
-    };
+      accepted = response.ok;
+      return {
+        status: response.status,
+        headersEntries: responseHeaders,
+        body: responseBody,
+      };
+    } finally {
+      // The SDK checks file types and its own setup only after storage was reserved.
+      if (!accepted) await release?.();
+    }
   },
 });
 

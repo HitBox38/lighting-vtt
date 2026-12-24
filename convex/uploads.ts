@@ -29,6 +29,21 @@ export const reserve = internalMutation({
   },
 });
 
+/** Gives back a reservation for which no upload URL was issued. */
+export const releaseReservation = internalMutation({
+  args: { ownerId: v.string(), reservationId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const usage = await findUsage(ctx, args.ownerId);
+    if (usage) {
+      await ctx.db.patch(usage._id, {
+        reservations: usage.reservations.filter((entry) => entry.id !== args.reservationId),
+      });
+    }
+    return null;
+  },
+});
+
 /** Ownership comes exclusively from signed completion callbacks, never scene data. */
 export const isOwner = internalQuery({
   args: { key: v.string(), ownerId: v.string() },

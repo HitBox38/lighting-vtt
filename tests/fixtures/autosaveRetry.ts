@@ -83,15 +83,104 @@ assert.equal(saves.length, 6);
 saves[5].resolve(); await settle();
 assert.equal(state.saveStatus, "saved");
 
+// Undoing a rejected edit matches the saved scene again, so the error goes away without a save.
+tokens.tokens = [{ id: "oversized" }];
+persist(); await advance(2000);
+assert.equal(state.saveStatus, "saving");
+saves[6].reject(new ConvexError("This scene is too large to save.")); await settle();
+assert.equal(state.saveStatus, "error");
+tokens.tokens = [];
+persist(); await advance(2000);
+assert.equal(saves.length, 7);
+assert.equal(state.saveStatus, "idle");
+
+// "Saved" from one save does not end the next save's "saving" early, even when that one has to wait.
+tokens.tokens = [{ id: "a" }];
+persist(); await advance(2000);
+tokens.tokens = [{ id: "b" }];
+persist(); await advance(1000);
+saves[7].resolve(); await settle();
+assert.equal(state.saveStatus, "saved");
+await advance(1000);
+assert.equal(state.saveStatus, "saving");
+await advance(1000);
+assert.equal(state.saveStatus, "saving", "the earlier timer is gone");
+saves[8].reject(limited(9000)); await settle();
+await advance(8999);
+assert.equal(state.saveStatus, "saving");
+await advance(1);
+saves[9].resolve(); await settle();
+assert.equal(state.saveStatus, "saved");
+await advance(2000);
+assert.equal(state.saveStatus, "idle");
+
+// With two saves on their way, only the newest decides the status.
+for (const outcome of ["resolve", "limit", "reject"] as const) {
+  const toastCount = toasts.length;
+  const first = saves.length;
+  tokens.tokens = [{ id: `${outcome}-1` }];
+  persist(); await advance(2000);
+  tokens.tokens = [{ id: `${outcome}-2` }];
+  persist(); await advance(2000);
+  assert.equal(saves.length, first + 2);
+  if (outcome === "resolve") saves[first].resolve();
+  else saves[first].reject(outcome === "limit" ? limited(9000) : new ConvexError("This scene is too large to save."));
+  await settle(); await advance(2000);
+  assert.equal(state.saveStatus, "saving");
+  saves[first + 1].resolve(); await settle();
+  assert.equal(state.saveStatus, "saved");
+  await advance(20_000);
+  assert.equal(state.saveStatus, "idle");
+  assert.equal(saves.length, first + 2, "nothing is left to send");
+  assert.equal(toasts.length, toastCount);
+}
+
+// Undoing an edit while its save is still on its way sends the undone state too.
+tokens.tokens = [{ id: "slow" }];
+persist(); await advance(2000);
+const slow = saves.length - 1;
+persist(); await advance(2000);
+assert.equal(saves.length, slow + 1, "the same state is not sent twice");
+tokens.tokens = [{ id: "reject-2" }];
+persist(); await advance(2000);
+assert.deepEqual(saves[slow + 1]?.args.tokens, [{ id: "reject-2" }]);
+saves[slow].resolve(); saves[slow + 1].resolve(); await settle();
+assert.equal(state.saveStatus, "saved");
+
+// Another scene starts with a clean status, and the previous scene's timers and results do not reach it.
+state.sceneId = "second";
+state.initialStateHash = JSON.stringify("unmatched");
+persist();
+assert.equal(state.saveStatus, "idle");
+await advance(2000);
+assert.equal(state.saveStatus, "saving");
+saves.at(-1)!.reject(new ConvexError("This scene is too large to save.")); await settle();
+assert.equal(state.saveStatus, "error");
+state.sceneId = "third";
+persist();
+assert.equal(state.saveStatus, "idle");
+await advance(2000);
+const leaving = saves.at(-1)!;
+state.sceneId = "scene";
+persist();
+assert.equal(state.saveStatus, "idle");
+leaving.resolve(); await settle();
+assert.equal(state.saveStatus, "idle");
+await advance(2000);
+saves.at(-1)!.resolve(); await settle();
+await advance(2000);
+assert.equal(state.saveStatus, "idle");
+
 // Presets report the reason too.
+const presetSaves = saves.length;
 const preset = { id: "preset", name: "Preset", lights: [], mirrors: [], effects: [] };
 persistPreset("scene", "dm", preset as never, "new", 1);
-saves[6].reject(new ConvexError("This scene is too large to save.")); await settle();
+saves[presetSaves].reject(new ConvexError("This scene is too large to save.")); await settle();
 assert.equal(toasts.at(-1)!.message, "Preset not saved. This scene is too large to save.");
 persistPreset("scene", "dm", preset as never, "new", 1);
-saves[7].reject(limited(9000)); await settle();
+saves[presetSaves + 1].reject(limited(9000)); await settle();
 assert.equal(toasts.at(-1)!.message, "Preset not saved. Too many changes at once. Try again in 9 seconds.");
 removePersistedPreset("scene", "dm", "preset");
-saves[8].reject(new Error("[CONVEX M(scenes:deletePreset)] Server Error")); await settle();
+saves[presetSaves + 2].reject(new Error("[CONVEX M(scenes:deletePreset)] Server Error")); await settle();
 assert.equal(toasts.at(-1)!.message, "Preset not deleted. Check your connection and try again.");
 console.log("Autosave retry, size rejection and preset messages verified.");

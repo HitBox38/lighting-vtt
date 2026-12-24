@@ -90,6 +90,48 @@ test("presence is readable by the creator and current players only", async () =>
   expect(await t.query(api.players.getDmLastSeen, { sceneId, playerId: guestId, guestToken })).toBeNull();
 });
 
+test("heartbeats reach the creator and players without reading the scene", async () => {
+  const { t, sceneId, beat, join, dm } = await setup(Date.now());
+  const guestToken = "a".repeat(64);
+  // One account joined before memberships were recorded, one before the first heartbeat, one after it.
+  await t.run((ctx) => ctx.db.patch(sceneId, {
+    players: [{ id: "old", playerName: "Old", characterName: "Hero", clerkUserId: "old", tokenInstanceIds: [] }],
+  }));
+  const early = t.withIdentity({ subject: "early" });
+  const late = t.withIdentity({ subject: "late" });
+  await early.mutation(api.players.joinScene, join);
+  await dm.mutation(api.players.dmHeartbeat, beat);
+  await late.mutation(api.players.joinScene, join);
+  await late.mutation(api.players.joinScene, join);
+  const guestId = await t.mutation(api.players.joinScene, { ...join, guestToken });
+  expect((await t.run((ctx) => ctx.db.query("scenePlayerAccounts").collect())).map((row) => row.clerkUserId).sort()).toEqual(["early", "late", "old"]);
+
+  // Without its scene document, only callers who never need it still get an answer.
+  await t.run((ctx) => ctx.db.delete(sceneId));
+  for (const caller of [dm, early, late, t.withIdentity({ subject: "old" })]) {
+    expect(await caller.query(api.players.getDmLastSeen, { sceneId })).toBe(now);
+  }
+  expect(await t.query(api.players.getDmLastSeen, { sceneId, playerId: guestId, guestToken })).toBe(now);
+  expect(await t.withIdentity({ subject: "outsider" }).query(api.players.getDmLastSeen, { sceneId })).toBeNull();
+});
+
+test("a removed account loses presence at once and regains it by joining again", async () => {
+  const { t, sceneId, beat, join, dm } = await setup();
+  await dm.mutation(api.players.dmHeartbeat, beat);
+  const member = t.withIdentity({ subject: "member" });
+  const other = t.withIdentity({ subject: "other" });
+  await other.mutation(api.players.joinScene, join);
+  for (let i = 0; i < 2; i++) {
+    const playerId = await member.mutation(api.players.joinScene, join);
+    expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId })).toBe(now);
+    await dm.mutation(api.players.removePlayer, { ...beat, playerId });
+    expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId })).toBeNull();
+    // The bookmark stays for rejoining, but gives no access.
+    expect(await member.query(api.players.getPlayerBookmarks, { clerkUserId: "member" })).toHaveLength(1);
+    expect(await other.query(api.players.getDmLastSeen, { sceneId })).toBe(now);
+  }
+});
+
 test("scenes without a presence row use the stored time, and a newer row wins", async () => {
   const stored = Date.now() - 10_000;
   const { t, sceneId, beat, join, dm } = await setup(stored);

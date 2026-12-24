@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { query, mutation, type QueryCtx } from "./_generated/server";
+import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken, hasGuestPlayerSession } from "./lib/playerAuth";
@@ -15,6 +15,19 @@ async function findDmPresence(ctx: QueryCtx, sceneId: Id<"scenes">) {
   return await ctx.db.query("dmPresence")
     .withIndex("by_sceneId", (q) => q.eq("sceneId", sceneId))
     .first();
+}
+
+async function findPlayerAccount(ctx: QueryCtx, sceneId: Id<"scenes">, clerkUserId: string) {
+  return await ctx.db.query("scenePlayerAccounts")
+    .withIndex("by_sceneId_and_clerkUserId", (q) => q.eq("sceneId", sceneId).eq("clerkUserId", clerkUserId))
+    .unique();
+}
+
+/** Call only for accounts on the scene's roster. */
+async function addPlayerAccount(ctx: MutationCtx, sceneId: Id<"scenes">, clerkUserId: string) {
+  if (!await findPlayerAccount(ctx, sceneId, clerkUserId)) {
+    await ctx.db.insert("scenePlayerAccounts", { sceneId, clerkUserId });
+  }
 }
 
 /** Scenes not opened since presence moved to its own table only have `dmLastSeen`. */
@@ -123,7 +136,8 @@ export const dmHeartbeat = mutation({
     await assertCreatorMatchesIdentity(ctx, args.creatorId);
     // Scenes never change owner, so an existing row is enough to authorize.
     const presence = await findDmPresence(ctx, args.sceneId);
-    const owned = presence ?? await ctx.db.get(args.sceneId);
+    const scene = presence ? null : await ctx.db.get(args.sceneId);
+    const owned = presence ?? scene;
     if (!owned) throw new Error("Scene not found");
     if (owned.creatorId !== args.creatorId) {
       throw new Error("Unauthorized");
@@ -133,6 +147,10 @@ export const dmHeartbeat = mutation({
       await ctx.db.patch(presence._id, { lastSeen: Date.now() });
     } else {
       await ctx.db.insert("dmPresence", { sceneId: args.sceneId, creatorId: args.creatorId, lastSeen: Date.now() });
+      // Accounts that joined before `scenePlayerAccounts` existed. Later joins add their own row.
+      for (const { clerkUserId } of scene?.players ?? []) {
+        if (clerkUserId !== undefined) await addPlayerAccount(ctx, args.sceneId, clerkUserId);
+      }
     }
     return null;
   },
@@ -144,9 +162,11 @@ export const getDmLastSeen = query({
   returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
     const presence = await findDmPresence(ctx, args.sceneId);
-    // The creator and guests are authorized without rereading the scene on every heartbeat.
+    const userId = await getCurrentUserIdOrNull(ctx);
+    // Nobody at the table rereads the scene on every heartbeat.
     if (presence && (
-      presence.creatorId === await getCurrentUserIdOrNull(ctx) ||
+      presence.creatorId === userId ||
+      (userId !== null && await findPlayerAccount(ctx, args.sceneId, userId) !== null) ||
       (args.playerId !== undefined && await hasGuestPlayerSession(ctx, args.sceneId, args.playerId, args.guestToken))
     )) return presence.lastSeen;
     const scene = await ctx.db.get(args.sceneId);
@@ -229,6 +249,7 @@ export const joinScene = mutation({
       });
     }
     if (clerkUserId !== null) {
+      await addPlayerAccount(ctx, args.sceneId, clerkUserId);
       const existingBookmark = await ctx.db
         .query("playerSceneBookmarks")
         .withIndex("by_clerkUserId_and_sceneId", (q) =>
@@ -335,6 +356,9 @@ export const removePlayer = mutation({
       .withIndex("by_sceneId_and_playerId", (q) => q.eq("sceneId", args.sceneId).eq("playerId", args.playerId))
       .unique();
     if (session) await ctx.db.delete(session._id);
+    const clerkUserId = players.find((p) => p.id === args.playerId)?.clerkUserId;
+    const account = clerkUserId === undefined ? null : await findPlayerAccount(ctx, args.sceneId, clerkUserId);
+    if (account) await ctx.db.delete(account._id);
     return null;
   },
 });

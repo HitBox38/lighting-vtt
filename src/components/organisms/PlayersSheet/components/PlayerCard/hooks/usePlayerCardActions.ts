@@ -71,7 +71,7 @@ export function usePlayerCardActions({
       posthog.capture(ANALYTICS_EVENTS.PlayersPlayerActiveToggled, { active: !isActive });
     },
     remove: () => {
-      void removePlayer({ sceneId, creatorId, playerId: player.id });
+      void removePlayer({ sceneId, creatorId, playerId: player.id }).catch(showUpdateError);
       posthog.capture(ANALYTICS_EVENTS.PlayersPlayerRemoved);
     },
     assignToken: (tokenInstanceId: string) => {
