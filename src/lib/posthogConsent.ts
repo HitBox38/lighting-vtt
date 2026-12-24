@@ -1,4 +1,4 @@
-import type { PostHog, PostHogConfig } from "posthog-js";
+import type { CaptureResult, PostHog, PostHogConfig } from "posthog-js";
 import type { CookieConsent } from "@/stores/cookieConsentStore";
 
 /** No SDK initialization, requests, or analytics storage before consent. */
@@ -15,11 +15,12 @@ export function createPostHogConsentController(
   const beforeSend: NonNullable<PostHogConfig["before_send"]> = (event) => {
     if (currentConsent !== "accepted") return null;
     // Preserve privacy filtering (including events it drops) after the consent gate.
+    let filtered: CaptureResult | null = event;
     for (const filter of filters) {
-      if (event === null) return null;
-      event = filter(event);
+      if (filtered === null) return null;
+      filtered = filter(filtered);
     }
-    return event;
+    return filtered;
   };
 
   return (consent: CookieConsent) => {
