@@ -71,7 +71,7 @@ const open = (id: string, stored: string[] = []) => {
   location.search = `?id=${id}`;
   location.href = `https://test.invalid/scene${location.search}`;
   setAnalyticsScene({ scene_id: id, role: "gm", scene_visit_id: `visit-${++visits}` });
-  showScene({ creatorId: "dm", ...own(id), tokens: stored.map(token) } as never, id);
+  showScene({ creatorId: "dm", isCreator: true, ...own(id), tokens: stored.map(token) } as never, id);
 };
 const goToLibrary = () => {
   closePage?.();
