@@ -8,14 +8,19 @@ import type { LightPreset } from "@shared/index";
 // Separate process: the real stores run against a backend that answers when told to.
 type Args = { preset?: LightPreset; presetId?: string; tokens?: object[] };
 type Call = { name: string; args: Args; resolve: () => void; reject: (error: Error) => void };
+/** Preset changes, and saves of the scene itself. */
 const calls: Call[] = [];
+const sceneSaves: Call[] = [];
 const toasts: string[] = [];
 Object.assign(globalThis, {
   window: { location: { href: "https://test.invalid/scene", search: "", host: "test.invalid" } },
   BroadcastChannel: class { addEventListener() {} removeEventListener() {} postMessage() {} },
 });
 mock.module("../../src/lib/convex", () => ({ convexClient: {
-  mutation: (name: FunctionReference<"mutation">, args: Args) => new Promise<void>((resolve, reject) => { calls.push({ name: getFunctionName(name), args, resolve, reject }); }),
+  mutation: (name: FunctionReference<"mutation">, args: Args) => new Promise<void>((resolve, reject) => {
+    const call = { name: getFunctionName(name), args, resolve, reject };
+    (call.name === "scenes:update" ? sceneSaves : calls).push(call);
+  }),
 } }));
 mock.module("sonner", () => ({ toast: { error: (message: string) => { toasts.push(message); } } }));
 mock.module("../../src/lib/analytics", () => ({ ANALYTICS_EVENTS: {}, capture: () => true, errorCategory: () => "other", toCountBucket: () => "1-3" }));
@@ -204,22 +209,21 @@ assert.deepEqual(shown(), [A]);
 // A refused scene is saved again once a preset was removed to make room for it.
 load("one", "a", "b");
 useTokenStore.setState({ tokens: [{ id: "added" }] as never });
+sceneSaves.length = 0;
 autosave!();
-assert.equal(calls[0].name, "scenes:update");
-calls[0].reject(new ConvexError("This scene is too large to save.")); await settle();
+sceneSaves[0].reject(new ConvexError("This scene is too large to save.")); await settle();
 assert.equal(store().saveStatus, "error");
 autosave = null;
 store().deletePreset("a");
-await accept(1);
+await accept(0);
 autosave!();
-assert.equal(calls[2]?.name, "scenes:update");
-assert.deepEqual(calls[2].args.tokens, [{ id: "added" }]);
-await accept(2);
+assert.deepEqual(sceneSaves[1]?.args.tokens, [{ id: "added" }]);
+sceneSaves[1].resolve(); await settle();
 assert.equal(store().saveStatus, "saved");
 autosave = null;
 store().deletePreset("b");
 assert.equal(autosave, null, "presets are not part of an ordinary autosave");
-await accept(3);
+await accept(1);
 
 // Late answers do not reach another scene, or the same scene once it was loaded again.
 for (const next of ["two", "one"]) {
