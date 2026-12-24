@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -113,11 +113,13 @@ function ShaderHoverPreviewPortal({
 }
 
 interface CatalogSummary {
-  /** The query these numbers belong to. */
+  /** The query this belongs to; any other query is still loading. */
   key: string;
-  loading: boolean;
+  status: "loading" | "ready" | "failed";
   count: number;
 }
+
+const NO_CATALOG: CatalogSummary = { key: "", status: "loading", count: 0 };
 
 /** Runs the catalog query, so a failure stays inside the boundary around it. */
 function CatalogEffects({
@@ -155,9 +157,10 @@ function CatalogEffects({
   const loading = result.status === "LoadingFirstPage";
   const count = result.results.length;
   const key = JSON.stringify(args);
-  useEffect(() => {
-    onSummary({ key, loading, count });
-    return () => onSummary({ key, loading: false, count: 0 });
+  // A layout effect, so its cleanup runs before the boundary reports a failure.
+  useLayoutEffect(() => {
+    onSummary({ key, status: loading ? "loading" : "ready", count });
+    return () => onSummary(NO_CATALOG);
   }, [key, loading, count, onSummary]);
   const showEmptyState = !loading && count === 0 && !hideEmptyState;
 
@@ -279,11 +282,7 @@ export function EffectLibraryPage() {
   const visibleSort = searchActive ? "relevance" : sort;
   const admin =
     useQuery(api.effects.amAdmin, isAuthenticated ? {} : "skip") ?? false;
-  const [catalog, setCatalog] = useState<CatalogSummary>({
-    key: "",
-    loading: true,
-    count: 0,
-  });
+  const [catalog, setCatalog] = useState(NO_CATALOG);
   const catalogArgs = {
     search,
     mine: tab === "mine",
@@ -291,7 +290,8 @@ export function EffectLibraryPage() {
     sort: searchActive ? ("newest" as const) : sort,
   };
   const argsKey = JSON.stringify(catalogArgs);
-  const catalogLoading = catalog.loading || catalog.key !== argsKey;
+  const { status: catalogStatus, count: catalogCount } =
+    catalog.key === argsKey ? catalog : NO_CATALOG;
   const update = (key: string, value: string | null, replace = false) =>
     setParams(
       (current) => {
@@ -342,12 +342,17 @@ export function EffectLibraryPage() {
     tab === "public" &&
     (!activeCategory || activeCategory === "Light") &&
     basics.length > 0;
-  const visibleResultCount = catalog.count + (showBasics ? basics.length : 0);
+  const resultLabel =
+    catalogStatus === "failed" && !showBasics
+      ? "Effects unavailable"
+      : EffectLibraryPresenter.countLabel(
+          catalogCount + (showBasics ? basics.length : 0),
+        );
   const browsingEffects = tab !== "reports" && !(tab === "mine" && !isAuthenticated);
   const resultAnnouncement = browsingEffects
-    ? catalogLoading
+    ? catalogStatus === "loading"
       ? "Loading effects."
-      : `${EffectLibraryPresenter.countLabel(visibleResultCount)}. Search ${
+      : `${resultLabel}. Search ${
           search || "empty"
         }. Category ${activeCategory ?? "All"}. Sort ${
           searchActive
@@ -593,7 +598,7 @@ export function EffectLibraryPage() {
               >
                 <span className="font-medium text-foreground">
                   {browsingEffects
-                    ? EffectLibraryPresenter.countLabel(visibleResultCount)
+                    ? resultLabel
                     : tab === "reports"
                       ? "Moderator reports"
                       : "Sign in required"}
@@ -677,7 +682,10 @@ export function EffectLibraryPage() {
             </div>
           ) : (
             <CatalogBoundary
-              key={argsKey}
+              resetKey={argsKey}
+              onFailed={() =>
+                setCatalog({ key: argsKey, status: "failed", count: 0 })
+              }
               message={
                 tab === "mine"
                   ? "Your effects could not be loaded."

@@ -123,6 +123,10 @@ test("a stored effect with oversized values can be opened, edited, released and 
   const effectId = await insert(0, oversized);
   const opened = await author.query(api.effects.getVersion, { effectId, version: 1 });
   expect(opened).toMatchObject({ name: "Stored 000", script: script.script! });
+  expect(JSON.stringify(opened).length).toBeLessThan(10_000);
+  for (const field of Object.keys(oversized)) expect(opened).not.toHaveProperty(field);
+  const opens = await author.query(api.effects.getVersions, { refs: [{ effectId, version: 1 }] });
+  expect(JSON.stringify(opens)).toBe(JSON.stringify([opened]));
   await author.mutation(api.effects.saveVersion, { effectId, definition: { ...versionDocToDefinition(opened!), name: "Edited" } });
   await author.mutation(api.effects.publishEffect, { effectId, version: 2 });
   await t.run(async (ctx) => {
@@ -160,8 +164,10 @@ test("stored versions with oversized values still convert to a valid definition"
   expect(versionDocToDefinition({ ...script, ...atLimit })).toMatchObject(atLimit);
 });
 
-test("a recovered draft drops oversized thumbnail values and stays savable", () => {
-  const recovered = recoveryDraftSchema.parse({ ...newEffectDraft(), thumbnailUrl: oversized.thumbnailUrl, thumbnailKey: oversized.thumbnailKey });
+test("a recovered draft drops oversized optional values and stays savable", () => {
+  const { source, thumbnailUrl, thumbnailKey } = oversized;
+  const recovered = recoveryDraftSchema.parse({ ...newEffectDraft(), name: "Recovered", source, thumbnailUrl, thumbnailKey });
+  expect(recovered.name).toBe("Recovered");
   expect(effectDefinitionSchema.safeParse(toDefinition(recovered)).success).toBe(true);
 });
 
@@ -231,4 +237,10 @@ test("catalog pages are limited to 100 effects and keep working cursors", async 
   });
   expect(wide.page).toHaveLength(200);
   expect(wide.pageStatus).toBe("SplitRequired");
+  // A request may ask for less than the limits.
+  for (const stricter of [{ maximumRowsRead: 10 }, { maximumBytesRead: 2_000 }]) {
+    const { page } = await t.query(api.effects.browse, { paginationOpts: { ...firstPage, endCursor: "_end_cursor", ...stricter } });
+    expect(page.length).toBeGreaterThan(0);
+    expect(page.length).toBeLessThanOrEqual(10);
+  }
 }, 30_000);

@@ -235,8 +235,8 @@ export const recoveryDraftSchema = z.object({
   coverage: z.object({ kind: z.enum(["circle", "none"]) }),
   blend: z.enum(["normal", "add"]),
   category: effectDefinitionSchema.shape.category,
-  source: effectDefinitionSchema.shape.source,
-  // A thumbnail is replaceable, so an unusable one never blocks recovery or saving.
+  // Origin details and thumbnails are optional, so unusable ones never block recovery or saving.
+  source: effectDefinitionSchema.shape.source.catch(undefined),
   thumbnailUrl: effectDefinitionSchema.shape.thumbnailUrl.catch(undefined),
   thumbnailKey: effectDefinitionSchema.shape.thumbnailKey.catch(undefined),
 });

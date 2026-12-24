@@ -5,7 +5,7 @@ import { CatalogBoundary } from "../src/components/molecules/CatalogBoundary/Cat
 
 const render = (failed: boolean, message?: string) => {
   const boundary = new CatalogBoundary({ children: createElement("ul", null, "Effects"), message });
-  if (failed) boundary.state = CatalogBoundary.getDerivedStateFromError();
+  if (failed) boundary.state = { ...boundary.state, ...CatalogBoundary.getDerivedStateFromError() };
   return renderToStaticMarkup(boundary.render());
 };
 

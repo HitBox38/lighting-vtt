@@ -34,6 +34,8 @@ import { zodToConvex } from "convex-helpers/server/zod4";
 import { EFFECT_STARTERS } from "../shared/effectStarters";
 import { findThumbnail, requestThumbnail, withThumbnail } from "./lib/thumbnailJobs";
 
+const CATALOG_PAGE_BYTES = 4 * 1024 * 1024;
+
 /**
  * Bounds one catalog page. The row limit also covers pages that end at a cursor,
  * which ignore `numItems`. When a read limit ends a page early, Convex returns a
@@ -42,8 +44,8 @@ import { findThumbnail, requestThumbnail, withThumbnail } from "./lib/thumbnailJ
 const catalogPage = (opts: PaginationOptions): PaginationOptions => ({
   ...opts,
   numItems: Math.min(opts.numItems, 100),
-  maximumRowsRead: 200,
-  maximumBytesRead: 4 * 1024 * 1024,
+  maximumRowsRead: Math.min(opts.maximumRowsRead ?? 200, 200),
+  maximumBytesRead: Math.min(opts.maximumBytesRead ?? CATALOG_PAGE_BYTES, CATALOG_PAGE_BYTES),
 });
 
 /** Search the entire catalog; never search only a page already loaded by React. */
