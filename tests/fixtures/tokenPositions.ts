@@ -81,6 +81,8 @@ function open(isGM = true) {
   return async (scene: Doc<"scenes">) => {
     renders = 0;
     root.render(createElement(Scene, { scene, isGM }));
+    // A cold start can take longer than the settling time.
+    for (let i = 0; i < 100 && renders === 0; i++) await new Promise((done) => realSetTimeout(done, 20));
     await settle();
     assert.deepEqual(errors, [], "the scene stays open");
     assert.ok(renders < 10, "updates settle instead of looping");
