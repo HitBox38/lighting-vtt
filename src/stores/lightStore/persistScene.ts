@@ -77,7 +77,7 @@ interface SceneSession {
   failed: boolean;
   /** The scene as last scheduled, until its save starts. */
   waiting: ReturnType<typeof readScene> | null;
-  /** The user has left the scene's page, so nothing shows its save status. */
+  /** The scene's creator has left its page, so nothing shows its save status. */
   pageClosed: boolean;
   /** Analytics count per visit; saving does not depend on it. */
   context: ReturnType<typeof getAnalyticsContext>;
@@ -99,7 +99,7 @@ const hashScene = (scene: ReturnType<typeof readScene>) =>
 let trackPage: (sceneId: string | null) => () => void = () => () => {};
 
 /**
- * Tells autosave which scene the page shows. The returned function ends that and saves a waiting edit at once:
+ * Tells autosave which scene the page shows to its creator. The returned function ends that and saves a waiting edit at once:
  * player moves stop reaching the stores when the page closes, so a later save could undo them.
  */
 export const trackScenePage = (sceneId: string | null) => trackPage(sceneId);
@@ -168,7 +168,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
           owner.trackedFailure = true;
         }
         if (session === owner) setStatus("error");
-        if (session !== owner || owner.pageClosed) {
+        if (owner.pageClosed) {
           toast.error(`Your last changes to the previous scene were not saved. ${failureReason(error)}`, { id: SAVE_ERROR_TOAST });
         } else if (error instanceof ConvexError) {
           // Expected rejections explain what to change; the next edit saves again.
@@ -230,8 +230,8 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     const owner = session ??= {
       sceneId, creatorId, pageClosed: false, savedHash: initialStateHash, inFlight: null, unresolved: 0, failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
     };
-    // Retries can be scheduled from another page, which is not a visit to this scene.
-    if (context.scene_visit_id && context.scene_visit_id !== owner.context.scene_visit_id) {
+    // Retries can be scheduled from another page or scene, which is not a visit to this one.
+    if (context.scene_id === sceneId && context.scene_visit_id && context.scene_visit_id !== owner.context.scene_visit_id) {
       owner.context = context;
       owner.trackedEdit = owner.trackedFailure = false;
     }
@@ -243,7 +243,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   trackPage = (sceneId) => {
     if (session?.sceneId === sceneId) session.pageClosed = false;
     return () => {
-      if (!session) return;
+      if (session?.sceneId !== sceneId) return;
       session.pageClosed = true;
       if (!session.waiting) return;
       if (persistTimer) clearTimeout(persistTimer);

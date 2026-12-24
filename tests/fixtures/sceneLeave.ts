@@ -70,13 +70,14 @@ const { useTokenStore } = await import("../../src/stores/tokenStore/tokenStore")
 const { useLoadScene: showScene } = await import("../../src/pages/ScenePage/hooks/useLoadScene");
 
 let visits = 0;
+let isCreator = true;
 const token = (id: string) => ({ id, templateId: "template", x: 0, y: 0, size: 22, hidden: false });
 const edit = (...ids: string[]) => useTokenStore.setState({ tokens: ids.map(token) });
 /** Each scene has its own light, mirror and template, so content saved under the wrong scene is noticed. */
 const own = (id: string) => ({ lights: [{ id: `${id}-light` }], mirrors: [{ id: `${id}-mirror` }], tokenTemplates: [{ id: `${id}-template` }] });
 const render = (scene: object | null | undefined, id: string) => {
   rendered = [];
-  showScene(scene as never, id);
+  showScene(scene as never, id, isCreator);
   commit();
 };
 /** Moves to a scene whose data has not arrived yet. */
@@ -122,9 +123,15 @@ if (scenario === "library") {
   // Coming back while that save is on its way shows its real progress.
   open("one");
   assert.equal(status(), "saving");
+  // "Saved" stays its full two seconds, also when an edit is undone meanwhile.
+  edit("b");
+  edit("a");
+  await advance(1500);
   saves[0].resolve(); await settle();
   assert.equal(status(), "saved");
-  await advance(2000);
+  await advance(500);
+  assert.equal(status(), "saved");
+  await advance(1500);
   assert.equal(status(), "idle");
   // Undoing to what the scene looked like when it was first opened is a change to save.
   edit();
@@ -263,6 +270,33 @@ if (scenario === "failure") {
   saves.at(-1)!.reject(new Error("offline")); await settle();
   assert.equal(status(), "error");
   assert.deepEqual(toasts, []);
+  // While the scene is still loading, the page does not show the status yet.
+  edit("c");
+  goToLibrary();
+  startOpening("one");
+  saves.at(-1)!.reject(new Error("offline")); await settle();
+  assert.deepEqual(toasts, [`${notSaved} Check your connection and try again.`]);
+}
+
+if (scenario === "not-the-creator") {
+  // Signing out: the waiting edit can no longer be saved, and nothing is sent for the account that left.
+  edit("a");
+  useLightStore.setState({ creatorId: null });
+  edit("b");
+  await advance(5000);
+  assert.deepEqual(sent(), []);
+  assert.equal(status(), "idle");
+
+  // A player's stores follow the DM's changes. Leaving neither sends those nor reports them as the player's own.
+  isCreator = false;
+  open("two");
+  edit("x");
+  goToLibrary();
+  assert.deepEqual(sent(), []);
+  await advance(2000);
+  for (const save of saves) save.reject(new Error("Not authenticated"));
+  await settle();
+  assert.deepEqual(toasts, []);
 }
 
 if (scenario === "limited") {
@@ -314,18 +348,25 @@ if (scenario === "limited") {
   saves[7].reject(limited(500)); await settle();
   await advance(500);
   assert.deepEqual(sent().slice(8), [["two", "y"]]);
-  saves[8].resolve(); await settle();
+  // It counts for no visit, also while the page is already opening another scene.
+  events.length = 0;
+  startOpening("one");
+  saves[8].reject(limited(500)); await settle();
+  await advance(500);
+  assert.deepEqual(sent().slice(9), [["two", "y"]]);
+  saves[9].resolve(); await settle();
+  assert.deepEqual(events, []);
 
   // Opening the scene again cancels an edit that is still waiting to be sent.
   open("one", ["e"]);
   edit("f");
   await advance(2000);
-  saves[9].reject(limited(3000)); await settle();
+  saves[10].reject(limited(3000)); await settle();
   open("two");
   open("one", ["e"]);
   open("two");
   await advance(10_000);
-  assert.equal(saves.length, 10);
+  assert.equal(saves.length, 11);
   assert.deepEqual(toasts, []);
 }
 

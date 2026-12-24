@@ -15,7 +15,7 @@ export function ScenePage() {
   const { user } = useUser();
   const scene = useSceneQuery(sceneId, remotePlayerId);
   const isSceneCreator = !!user && scene?.creatorId === user.id;
-  const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId);
+  const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId, isSceneCreator);
 
   useSceneAnalytics({ sceneId, scene, isRemotePlayer, role: isRemotePlayer ? "remote_player" : effectiveIsGM && isSceneCreator ? "gm" : "player" });
   useSyncedSceneState({
