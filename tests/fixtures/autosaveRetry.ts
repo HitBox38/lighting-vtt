@@ -15,6 +15,7 @@ mock.module("sonner", () => ({ toast: {
   error: (message: string, options?: { id?: string }) => { toasts.push({ message, id: options?.id }); },
 } }));
 
+const { computeStateHash } = await import("../../src/stores/lightStore/helpers");
 const { createScenePersister, persistPreset, removePersistedPreset } = await import("../../src/stores/lightStore/persistScene");
 
 let now = 1_000_000;
@@ -147,16 +148,63 @@ assert.deepEqual(saves[slow + 1]?.args.tokens, [{ id: "reject-2" }]);
 saves[slow].resolve(); saves[slow + 1].resolve(); await settle();
 assert.equal(state.saveStatus, "saved");
 
+// An older save that succeeds is remembered even when the newest one is rejected.
+tokens.tokens = [{ id: "older" }];
+persist(); await advance(2000);
+tokens.tokens = [{ id: "newer" }];
+persist(); await advance(2000);
+saves.at(-2)!.resolve(); await settle();
+saves.at(-1)!.reject(new ConvexError("This scene is too large to save.")); await settle();
+assert.equal(state.saveStatus, "error");
+let sent = saves.length;
+tokens.tokens = [{ id: "older" }];
+persist(); await advance(2000);
+assert.equal(state.saveStatus, "idle");
+assert.equal(saves.length, sent, "the older save already stored this");
+
+// A limited undo is still sent when the older save's result arrives only after the wait.
+tokens.tokens = [{ id: "overtaken" }];
+persist(); await advance(2000);
+tokens.tokens = [{ id: "older" }];
+persist(); await advance(2000);
+sent = saves.length;
+saves.at(-1)!.reject(limited(3000)); await settle();
+await advance(3000);
+saves[sent - 2].resolve(); await settle();
+await advance(2000);
+assert.equal(saves.length, sent + 1);
+assert.deepEqual(saves.at(-1)!.args.tokens, [{ id: "older" }]);
+saves.at(-1)!.resolve(); await settle();
+assert.equal(state.saveStatus, "saved");
+
 // Another scene starts with a clean status, and the previous scene's timers and results do not reach it.
 state.sceneId = "second";
-state.initialStateHash = JSON.stringify("unmatched");
+tokens.tokens = [{ id: "loaded" }];
+state.initialStateHash = computeStateHash([], [], [], [], tokens.tokens as never);
+sent = saves.length;
 persist();
 assert.equal(state.saveStatus, "idle");
 await advance(2000);
+assert.equal(saves.length, sent, "opening a scene does not save it");
+tokens.tokens = [{ id: "first-edit" }];
+persist(); await advance(2000);
+saves.at(-1)!.reject(new ConvexError("This scene is too large to save.")); await settle();
+assert.equal(state.saveStatus, "error");
+tokens.tokens = [{ id: "loaded" }];
+persist(); await advance(2000);
+assert.equal(state.saveStatus, "idle", "undoing a rejected first edit clears the error");
+assert.equal(saves.length, sent + 1);
+tokens.tokens = [{ id: "first-edit" }];
+persist(); await advance(2000);
+saves.at(-1)!.resolve(); await settle();
+tokens.tokens = [{ id: "loaded" }];
+persist(); await advance(2000);
+assert.equal(saves.length, sent + 3, "the loaded state is saved once another state was stored");
 assert.equal(state.saveStatus, "saving");
 saves.at(-1)!.reject(new ConvexError("This scene is too large to save.")); await settle();
 assert.equal(state.saveStatus, "error");
 state.sceneId = "third";
+state.initialStateHash = "loaded";
 persist();
 assert.equal(state.saveStatus, "idle");
 await advance(2000);
@@ -166,7 +214,9 @@ persist();
 assert.equal(state.saveStatus, "idle");
 leaving.resolve(); await settle();
 assert.equal(state.saveStatus, "idle");
+sent = saves.length;
 await advance(2000);
+assert.equal(saves.length, sent + 1, "a save left behind does not hold back this scene");
 saves.at(-1)!.resolve(); await settle();
 await advance(2000);
 assert.equal(state.saveStatus, "idle");

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { convexTest } from "convex-test";
 import { api } from "../convex/_generated/api";
+import { getDmLastSeen } from "../convex/players";
 import schema from "../convex/schema";
 import { registerRateLimiter } from "./helpers/rateLimiter";
 
@@ -106,13 +107,24 @@ test("heartbeats reach the creator and players without reading the scene", async
   const guestId = await t.mutation(api.players.joinScene, { ...join, guestToken });
   expect((await t.run((ctx) => ctx.db.query("scenePlayerAccounts").collect())).map((row) => row.clerkUserId).sort()).toEqual(["early", "late", "old"]);
 
-  // Without its scene document, only callers who never need it still get an answer.
-  await t.run((ctx) => ctx.db.delete(sceneId));
-  for (const caller of [dm, early, late, t.withIdentity({ subject: "old" })]) {
-    expect(await caller.query(api.players.getDmLastSeen, { sceneId })).toBe(now);
-  }
-  expect(await t.query(api.players.getDmLastSeen, { sceneId, playerId: guestId, guestToken })).toBe(now);
-  expect(await t.withIdentity({ subject: "outsider" }).query(api.players.getDmLastSeen, { sceneId })).toBeNull();
+  /** Runs the real handler and counts how often it loads the scene document. */
+  const lastSeen = (subject: string | null, proof: object = {}) => t.run(async (ctx) => {
+    let sceneReads = 0;
+    const db = new Proxy(ctx.db, { get: (target, name) => {
+      const value: unknown = Reflect.get(target, name);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        if (args.includes(sceneId) || (name === "query" && args[0] === "scenes")) sceneReads++;
+        return value.apply(target, args);
+      };
+    } });
+    const { _handler } = getDmLastSeen as unknown as { _handler: (ctx: object, args: object) => Promise<number | null> };
+    const result = await _handler({ db, auth: { getUserIdentity: async () => subject && { subject } } }, { sceneId, ...proof });
+    return { result, sceneReads };
+  });
+  for (const subject of ["dm", "early", "late", "old"]) expect(await lastSeen(subject), subject).toEqual({ result: now, sceneReads: 0 });
+  expect(await lastSeen(null, { playerId: guestId, guestToken })).toEqual({ result: now, sceneReads: 0 });
+  expect(await lastSeen("outsider")).toEqual({ result: null, sceneReads: 1 });
 });
 
 test("a removed account loses presence at once and regains it by joining again", async () => {

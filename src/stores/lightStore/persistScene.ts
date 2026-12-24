@@ -130,7 +130,11 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
           if (lightStore.getState().sceneId !== sceneId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
           if (measurableSave() && !trackedEdit) trackedEdit = capture(ANALYTICS_EVENTS.SceneEditPersisted, { ...context, scene_id: sceneId, role: "gm" });
           lastPersistedHash = currentHash;
-          if (inFlight !== save) return;
+          if (inFlight !== save) {
+            // A rejection can overtake this result, so an undo made since then may still need sending.
+            if (!inFlight && !failed) schedulePersist();
+            return;
+          }
           inFlight = null;
           if (measurableSave() && failed) capture(ANALYTICS_EVENTS.SceneAutosaveRecovered, { ...context, scene_id: sceneId, role: "gm" });
           failed = false;

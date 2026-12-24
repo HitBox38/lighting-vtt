@@ -188,6 +188,25 @@ test("uploads refused after the storage check release their reservation", async 
   expect(issued).toHaveLength(1);
 });
 
+test("a refused upload keeps its response when the reservation cannot be given back", async () => {
+  const { request, usage } = await setup();
+  const { releaseReservation } = await import("../convex/uploads");
+  const release = spyOn(releaseReservation as unknown as { _handler: () => Promise<null> }, "_handler").mockRejectedValue(new Error("unavailable"));
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const refused = await request("alice", MB, 1, { name: "rules.pdf", type: "application/pdf" });
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).message).toContain("InvalidFileType");
+  } finally {
+    release.mockRestore();
+    log.mockRestore();
+  }
+  now += 2 * HOUR;
+  await request("alice", MB);
+  expect((await usage("alice"))!.reservations).toHaveLength(1);
+});
+
 test("refused uploads never use up an account's storage", async () => {
   const { request, store } = await setup();
   await store("alice", "existing", LIMIT - 16 * MB);

@@ -82,7 +82,8 @@ export const handleRequest = internalAction({
       };
     } finally {
       // The SDK checks file types and its own setup only after storage was reserved.
-      if (!accepted) await release?.();
+      // If giving it back fails, it expires by itself; the caller still gets the real response.
+      if (!accepted) await release?.().catch((error) => console.error("Failed to release upload storage:", error));
     }
   },
 });
