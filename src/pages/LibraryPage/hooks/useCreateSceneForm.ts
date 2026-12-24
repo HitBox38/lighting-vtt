@@ -7,6 +7,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useDeleteUploadedFile, useUploadThing } from "@/utils/uploadthing";
 import { ANALYTICS_EVENTS, errorCategory, setSceneEntrySource } from "@/lib/analytics";
+import { describeMutationError } from "@/lib/effects/errors";
 import type { NewSceneFormData } from "../types";
 
 /**
@@ -140,7 +141,7 @@ export function useCreateSceneForm(userId: string | undefined) {
         error_category: errorCategory(error), attempt_id,
       });
       setError("root", {
-        message: error instanceof Error ? error.message : "An error occurred",
+        message: describeMutationError(error, "Could not create the scene"),
       });
     }
   };

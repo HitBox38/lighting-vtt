@@ -40,10 +40,18 @@ export const handleRequest = internalAction({
     headersEntries: string[][];
     body: string;
   }> => {
+    let release = null as (() => Promise<unknown>) | null;
     const utHandler = createRouteHandler({
       router: createUploadRouter(args.ownerId,
         (upload) => ctx.runMutation(internal.uploads.recordCompleted, upload),
         (ownerId) => spamLimiter.limit(ctx, "uploadFile", { key: ownerId }),
+        async (ownerId, bytes) => {
+          const reservationId = await ctx.runMutation(internal.uploads.reserve, { ownerId, bytes });
+          if (reservationId !== null) {
+            release = () => ctx.runMutation(internal.uploads.releaseReservation, { ownerId, reservationId });
+          }
+          return reservationId;
+        },
       ),
     });
     const reqHeaders = new Headers(
@@ -56,19 +64,27 @@ export const handleRequest = internalAction({
       body: args.method !== "GET" && args.method !== "HEAD" ? args.body : undefined,
     });
 
-    const response = await utHandler(request);
-    const responseBody = await response.text();
+    let accepted = false;
+    try {
+      const response = await utHandler(request);
+      const responseBody = await response.text();
 
-    const responseHeaders: Array<Array<string>> = [];
-    response.headers.forEach((value, key) => {
-      responseHeaders.push([key, value]);
-    });
+      const responseHeaders: Array<Array<string>> = [];
+      response.headers.forEach((value, key) => {
+        responseHeaders.push([key, value]);
+      });
 
-    return {
-      status: response.status,
-      headersEntries: responseHeaders,
-      body: responseBody,
-    };
+      accepted = response.ok;
+      return {
+        status: response.status,
+        headersEntries: responseHeaders,
+        body: responseBody,
+      };
+    } finally {
+      // The SDK checks file types and its own setup only after storage was reserved.
+      // If giving it back fails, it expires by itself; the caller still gets the real response.
+      if (!accepted) await release?.().catch((error) => console.error("Failed to release upload storage:", error));
+    }
   },
 });
 
@@ -99,6 +115,7 @@ export const deleteFile = internalAction({
       const utapi = new UTApi();
       const result = await utapi.deleteFiles(args.key);
       if (!result.success) return { success: false, error: "Delete failed", status: 500 };
+      await ctx.runMutation(internal.uploads.recordDeleted, { key: args.key });
       return { success: true, error: null, status: 200 };
     } catch (error) {
       console.error("Failed to delete file:", error);

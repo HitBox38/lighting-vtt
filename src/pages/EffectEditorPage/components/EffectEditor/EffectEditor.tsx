@@ -234,7 +234,11 @@ export function EffectEditor({
     reset,
   } = useEffectDraft(initialDraft, recoveryKey);
   const captureRef = useRef<PreviewHandle | null>(null);
-  const { startUpload } = useUploadThing("imageUploader");
+  const { startUpload } = useUploadThing("imageUploader", {
+    onUploadError: (error) => {
+      toast.error(`Thumbnail not uploaded: ${error.message}`);
+    },
+  });
   const kindDrafts = useRef<Partial<Record<EffectKind, EffectDraft>>>({});
   const [mobilePanel, setMobilePanel] = useState("code");
   const { isDesktop, isReferenceBeside } = useWorkbenchMedia();

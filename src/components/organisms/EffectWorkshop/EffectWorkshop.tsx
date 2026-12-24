@@ -1,17 +1,11 @@
-import {
-  Component,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useConvexAuth, usePaginatedQuery } from "convex/react";
 import { X, Plus, EyeOff, Lock, Search } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CatalogBoundary } from "@/components/molecules/CatalogBoundary/CatalogBoundary";
 import { EffectGlyph } from "@/components/molecules/EffectGlyph/EffectGlyph";
 import { useWorkshopStore } from "@/stores/workshopStore";
 import { useLightStore } from "@/stores/lightStore/lightStore";
@@ -33,32 +27,6 @@ import {
 } from "@/lib/effects/hooks/useEffectDefinitions";
 import { SceneObjectInspector } from "./SceneObjectInspector";
 import { describeEffectStatus } from "@/components/molecules/EffectContextMenu/helpers";
-
-class CatalogBoundary extends Component<
-  { children: ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    return this.state.failed ? (
-      <p className="rounded-lg border p-3 text-sm text-muted-foreground">
-        Community effects are unavailable. Built-in tools still work.{" "}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => this.setState({ failed: false })}
-        >
-          Retry
-        </Button>
-      </p>
-    ) : (
-      this.props.children
-    );
-  }
-}
 
 function CatalogResults({
   search,

@@ -9,15 +9,19 @@ import { cn } from "@/lib/utils";
 interface ActiveInviteLinkProps {
   inviteUrl: string;
   copied: boolean;
+  isPending: boolean;
   onCopy: () => void;
-  onRegenerate: () => void;
+  onReset: () => void;
+  onTurnOff: () => void;
 }
 
 export function ActiveInviteLink({
   inviteUrl,
   copied,
+  isPending,
   onCopy,
-  onRegenerate,
+  onReset,
+  onTurnOff,
 }: ActiveInviteLinkProps) {
   return (
     <div
@@ -53,6 +57,7 @@ export function ActiveInviteLink({
                 copied && "border-emerald-500 bg-emerald-500 hover:bg-emerald-600",
               )}
               onClick={onCopy}
+              disabled={isPending}
               aria-label={copied ? "Copied to clipboard" : "Copy link"}>
               {copied ? (
                 <Check className="size-4" aria-hidden="true" />
@@ -69,16 +74,25 @@ export function ActiveInviteLink({
               size="icon"
               variant="outline"
               className="size-9 shrink-0"
-              onClick={onRegenerate}
-              aria-label="Regenerate invite link">
+              onClick={onReset}
+              disabled={isPending}
+              aria-label="Reset invite link">
               <RefreshCw className="size-4" aria-hidden="true" />
             </Button>
           </TooltipTrigger>
           <TooltipContent className="max-w-[180px] text-center text-xs">
-            Regenerate Link
-            <span className="block text-muted-foreground">Invalidates previous link</span>
+            Reset Link
+            <span className="block text-muted-foreground">Makes a new link. The old one stops working.</span>
           </TooltipContent>
         </Tooltip>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Turning invites off or resetting stops this link for good. Players who already joined stay.
+        </p>
+        <Button size="xs" variant="outline" onClick={onTurnOff} disabled={isPending}>
+          Turn off invites
+        </Button>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
+import { omitOversizedMetadata } from "../../shared/effects";
 import { THUMBNAIL_SPEC } from "../../shared/effectThumbnail";
 
 export const thumbnailsEnabled = () => process.env.EFFECT_THUMBNAILS_ENABLED === "true";
@@ -40,10 +41,12 @@ export async function requestThumbnail(
 /** Only call after the containing effect query has enforced visibility. */
 export async function withThumbnail(ctx: QueryCtx, effect: Doc<"effects">) {
   const row = await findThumbnail(ctx, effect._id);
-  if (!row) return effect;
+  // The released copy repeats these fields and no client reads it.
+  const metadata = omitOversizedMetadata({ ...effect, releasedCatalog: undefined });
+  if (!row) return metadata;
   const url = row.storageId ? await ctx.storage.getUrl(row.storageId) : null;
   return {
-    ...effect,
+    ...metadata,
     ...(url ? { generatedThumbnailUrl: url } : {}),
     thumbnailStatus: row.status,
     ...(row.renderedVersion !== undefined ? { thumbnailVersion: row.renderedVersion } : {}),

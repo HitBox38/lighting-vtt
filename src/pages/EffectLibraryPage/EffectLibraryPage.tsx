@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -7,7 +7,12 @@ import {
   Show,
   SignInButton,
 } from "@clerk/react";
-import { useConvexAuth, usePaginatedQuery, useQuery } from "convex/react";
+import {
+  useConvexAuth,
+  usePaginatedQuery,
+  useQuery,
+  type PaginatedQueryArgs,
+} from "convex/react";
 import { useAnalyticsView } from "@/lib/hooks/useAnalyticsView";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
 import { ArrowLeft, Plus, Sparkles } from "lucide-react";
@@ -22,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CatalogBoundary } from "@/components/molecules/CatalogBoundary/CatalogBoundary";
 import { EffectGlyph } from "@/components/molecules/EffectGlyph/EffectGlyph";
 import { PlaceEffectButton } from "@/components/molecules/PlaceEffectButton/PlaceEffectButton";
 import { EffectCard, type EffectCardEffect } from "./components/EffectCard";
@@ -106,6 +112,157 @@ function ShaderHoverPreviewPortal({
   );
 }
 
+interface CatalogSummary {
+  /** The query this belongs to; any other query is still loading. */
+  key: string;
+  status: "loading" | "ready" | "failed";
+  count: number;
+}
+
+const NO_CATALOG: CatalogSummary = { key: "", status: "loading", count: 0 };
+
+/** Runs the catalog query, so a failure stays inside the boundary around it. */
+function CatalogEffects({
+  args,
+  filtered,
+  hideEmptyState,
+  selected,
+  userId,
+  createPath,
+  onSummary,
+  onSelect,
+  onClearSearch,
+  onClearFilters,
+  onShaderPreviewStart,
+  onShaderPreviewEnd,
+}: {
+  args: PaginatedQueryArgs<typeof api.effects.browse>;
+  filtered: boolean;
+  hideEmptyState: boolean;
+  selected: string | null;
+  userId: string | undefined;
+  createPath: string;
+  onSummary: (summary: CatalogSummary) => void;
+  onSelect: (effectId: string) => void;
+  onClearSearch: () => void;
+  onClearFilters: () => void;
+  onShaderPreviewStart: (effect: EffectCardEffect, target: HTMLElement) => void;
+  onShaderPreviewEnd: (effectId: string) => void;
+}) {
+  const { search = "", sort } = args;
+  const searchActive = search.trim().length > 0;
+  const result = usePaginatedQuery(api.effects.browse, args, {
+    initialNumItems: EffectLibraryPresenter.pageSize,
+  });
+  const loading = result.status === "LoadingFirstPage";
+  const count = result.results.length;
+  const key = JSON.stringify(args);
+  // A layout effect, so its cleanup runs before the boundary reports a failure.
+  useLayoutEffect(() => {
+    onSummary({ key, status: loading ? "loading" : "ready", count });
+    return () => onSummary(NO_CATALOG);
+  }, [key, loading, count, onSummary]);
+  const showEmptyState = !loading && count === 0 && !hideEmptyState;
+
+  return (
+    <>
+      <section aria-labelledby="community-effects-title">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="workshop-eyebrow">
+              {search
+                ? "Search results"
+                : args.mine
+                  ? "Your creations"
+                  : "From the workshop & community"}
+            </p>
+            <h2 id="community-effects-title" className="text-lg font-semibold tracking-tight">
+              {args.mine ? "Saved effects" : "Browse effects"}
+            </h2>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {searchActive
+              ? "Search relevance"
+              : sort === "name"
+                ? "Name A-Z"
+                : "Newest first"}
+          </span>
+        </div>
+        <ul className={EffectLibraryPresenter.cardGridClass}>
+          {result.results.map((effect) => (
+            <li
+              key={effect._id}
+              style={{
+                contentVisibility: "auto",
+                containIntrinsicSize: "auto 250px",
+              }}
+            >
+              <EffectCard
+                effect={effect}
+                selected={selected === effect._id}
+                mine={userId === effect.authorId}
+                onSelect={onSelect}
+                onShaderPreviewStart={onShaderPreviewStart}
+                onShaderPreviewEnd={onShaderPreviewEnd}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+      {result.status === "LoadingFirstPage" ? (
+        <p role="status" className="py-8 text-muted-foreground">
+          Loading effects…
+        </p>
+      ) : showEmptyState ? (
+        <div className="workshop-card mt-4 py-10 text-center">
+          <h2 className="text-lg font-medium">
+            No lighting effects found.
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+            This shelf is for lighting, atmosphere, magic, and table geometry - not a generic asset dump.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {search ? (
+              <Button
+                type="button"
+                className="workshop-primary"
+                onClick={onClearSearch}
+              >
+                Clear search
+              </Button>
+            ) : null}
+            {filtered ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onClearFilters}
+              >
+                Clear filters
+              </Button>
+            ) : null}
+            {!search && !filtered ? (
+              <Button asChild className="workshop-primary">
+                <Link to={createPath}>
+                  Create effect
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {result.status === "CanLoadMore" ? (
+        <Button
+          variant="outline"
+          className="mt-5"
+          onClick={() => result.loadMore(EffectLibraryPresenter.pageSize)}
+        >
+          Load more
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 export function EffectLibraryPage() {
   const [params, setParams] = useSearchParams();
   const [shaderPreview, setShaderPreview] =
@@ -125,18 +282,16 @@ export function EffectLibraryPage() {
   const visibleSort = searchActive ? "relevance" : sort;
   const admin =
     useQuery(api.effects.amAdmin, isAuthenticated ? {} : "skip") ?? false;
-  const result = usePaginatedQuery(
-    api.effects.browse,
-    tab === "reports" || (tab === "mine" && !isAuthenticated)
-      ? "skip"
-      : {
-          search,
-          mine: tab === "mine",
-          category: activeCategory,
-          sort: searchActive ? "newest" : sort,
-        },
-    { initialNumItems: EffectLibraryPresenter.pageSize },
-  );
+  const [catalog, setCatalog] = useState(NO_CATALOG);
+  const catalogArgs = {
+    search,
+    mine: tab === "mine",
+    category: activeCategory,
+    sort: searchActive ? ("newest" as const) : sort,
+  };
+  const argsKey = JSON.stringify(catalogArgs);
+  const { status: catalogStatus, count: catalogCount } =
+    catalog.key === argsKey ? catalog : NO_CATALOG;
   const update = (key: string, value: string | null, replace = false) =>
     setParams(
       (current) => {
@@ -187,12 +342,17 @@ export function EffectLibraryPage() {
     tab === "public" &&
     (!activeCategory || activeCategory === "Light") &&
     basics.length > 0;
-  const visibleResultCount = result.results.length + (showBasics ? basics.length : 0);
+  const resultLabel =
+    catalogStatus === "failed" && !showBasics
+      ? "Effects unavailable"
+      : EffectLibraryPresenter.countLabel(
+          catalogCount + (showBasics ? basics.length : 0),
+        );
   const browsingEffects = tab !== "reports" && !(tab === "mine" && !isAuthenticated);
   const resultAnnouncement = browsingEffects
-    ? result.status === "LoadingFirstPage"
+    ? catalogStatus === "loading"
       ? "Loading effects."
-      : `${EffectLibraryPresenter.countLabel(visibleResultCount)}. Search ${
+      : `${resultLabel}. Search ${
           search || "empty"
         }. Category ${activeCategory ?? "All"}. Sort ${
           searchActive
@@ -204,11 +364,6 @@ export function EffectLibraryPage() {
     : tab === "reports"
       ? "Moderation reports selected."
       : "My effects selected. Sign in to browse your effects.";
-  const showEmptyState =
-    browsingEffects &&
-    result.status !== "LoadingFirstPage" &&
-    result.results.length === 0 &&
-    !showBasics;
   const sourceTabs = admin
     ? [...SOURCE_TABS, ["reports", "Reports"] as const]
     : SOURCE_TABS;
@@ -443,7 +598,7 @@ export function EffectLibraryPage() {
               >
                 <span className="font-medium text-foreground">
                   {browsingEffects
-                    ? EffectLibraryPresenter.countLabel(visibleResultCount)
+                    ? resultLabel
                     : tab === "reports"
                       ? "Moderator reports"
                       : "Sign in required"}
@@ -526,106 +681,35 @@ export function EffectLibraryPage() {
               </Button>
             </div>
           ) : (
-            <>
-              <section aria-labelledby="community-effects-title">
-                <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <p className="workshop-eyebrow">
-                      {search
-                        ? "Search results"
-                        : tab === "mine"
-                          ? "Your creations"
-                          : "From the workshop & community"}
-                    </p>
-                    <h2 id="community-effects-title" className="text-lg font-semibold tracking-tight">
-                      {tab === "mine" ? "Saved effects" : "Browse effects"}
-                    </h2>
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {searchActive
-                      ? "Search relevance"
-                      : sort === "name"
-                        ? "Name A-Z"
-                        : "Newest first"}
-                  </span>
-                </div>
-                <ul className={EffectLibraryPresenter.cardGridClass}>
-                  {result.results.map((effect) => (
-                    <li
-                      key={effect._id}
-                      style={{
-                        contentVisibility: "auto",
-                        containIntrinsicSize: "auto 250px",
-                      }}
-                    >
-                      <EffectCard
-                        effect={effect}
-                        selected={selected === effect._id}
-                        mine={user?.id === effect.authorId}
-                        onSelect={(id) => update("effect", id)}
-                        onShaderPreviewStart={handleShaderPreviewStart}
-                        onShaderPreviewEnd={handleShaderPreviewEnd}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-              {result.status === "LoadingFirstPage" ? (
-                <p role="status" className="py-8 text-muted-foreground">
-                  Loading effects…
-                </p>
-              ) : showEmptyState ? (
-                <div className="workshop-card mt-4 py-10 text-center">
-                  <h2 className="text-lg font-medium">
-                    No lighting effects found.
-                  </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                    This shelf is for lighting, atmosphere, magic, and table geometry - not a generic asset dump.
-                  </p>
-                  <div className="mt-5 flex flex-wrap justify-center gap-2">
-                    {search ? (
-                      <Button
-                        type="button"
-                        className="workshop-primary"
-                        onClick={clearSearch}
-                      >
-                        Clear search
-                      </Button>
-                    ) : null}
-                    {activeCategory || sort !== "newest" ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={clearAllBrowseFilters}
-                      >
-                        Clear filters
-                      </Button>
-                    ) : null}
-                    {!search && !activeCategory && sort === "newest" ? (
-                      <Button asChild className="workshop-primary">
-                        <Link
-                          to={newEffectPath(
-                            returnTo ?? undefined,
-                            `/effects?${params}`,
-                          )}
-                        >
-                          Create effect
-                        </Link>
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-              {result.status === "CanLoadMore" ? (
-                <Button
-                  variant="outline"
-                  className="mt-5"
-                  onClick={() => result.loadMore(EffectLibraryPresenter.pageSize)}
-                >
-                  Load more
-                </Button>
-              ) : null}
-            </>
+            <CatalogBoundary
+              resetKey={argsKey}
+              onFailed={() =>
+                setCatalog({ key: argsKey, status: "failed", count: 0 })
+              }
+              message={
+                tab === "mine"
+                  ? "Your effects could not be loaded."
+                  : "Community effects are unavailable. Built-in effects still work."
+              }
+            >
+              <CatalogEffects
+                args={catalogArgs}
+                filtered={Boolean(activeCategory) || sort !== "newest"}
+                hideEmptyState={showBasics}
+                selected={selected}
+                userId={user?.id}
+                createPath={newEffectPath(
+                  returnTo ?? undefined,
+                  `/effects?${params}`,
+                )}
+                onSummary={setCatalog}
+                onSelect={(id) => update("effect", id)}
+                onClearSearch={clearSearch}
+                onClearFilters={clearAllBrowseFilters}
+                onShaderPreviewStart={handleShaderPreviewStart}
+                onShaderPreviewEnd={handleShaderPreviewEnd}
+              />
+            </CatalogBoundary>
           )}
         </main>
         {selected ? (

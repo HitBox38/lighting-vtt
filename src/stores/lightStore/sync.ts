@@ -34,6 +34,10 @@ export const registerGmSync = (lightStore: LightStoreApi, tokenStore: TokenStore
       schedulePersist();
       return;
     }
+    // Presets count toward the scene's size, so removing one can make room for edits that were refused.
+    if (state.presets !== prevState.presets && state.saveStatus === "error") {
+      schedulePersist();
+    }
     if (state.activePresetId !== prevState.activePresetId) {
       broadcastState(getCombinedSyncState(lightStore, tokenStore));
     }

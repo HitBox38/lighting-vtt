@@ -79,7 +79,7 @@ test("authenticated initiation uses verified HTTP identity and preserves upload 
   expect(urls).toHaveLength(1);
   expect(urls[0].url).toContain("signature=");
   expect(providerCalls).toHaveLength(1);
-  expect(providerCalls[0].body.metadata).toEqual({ ownerId: "alice" });
+  expect(providerCalls[0].body.metadata).toEqual({ ownerId: "alice", reservationId: expect.any(String) });
   expect(providerCalls[0].body.awaitServerData).toBe(true);
   expect(await t.run((ctx) => ctx.db.query("uploadedFiles").collect())).toHaveLength(0);
   const oversized = await alice.fetch("/api/uploadthing?slug=imageUploader&actionType=upload", {

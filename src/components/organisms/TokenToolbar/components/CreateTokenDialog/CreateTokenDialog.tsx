@@ -23,6 +23,7 @@ export function CreateTokenDialog({ form }: CreateTokenDialogProps) {
       open={form.isDialogOpen}
       onOpenChange={(open) => {
         if (!open) {
+          void form.cleanupDraftUpload();
           form.resetForm();
         }
         form.setIsDialogOpen(open);

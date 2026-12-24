@@ -53,6 +53,11 @@ describe("analytics lifecycle", () => {
     expect(errorCategory(new Error("Not authenticated: private account"))).toBe("authentication");
     expect(errorCategory({ data: "PLAYER_AUTH_REQUIRED" })).toBe("authentication");
     expect(errorCategory(new Error("arbitrary private content"))).toBe("unknown");
+    expect(errorCategory({ data: { kind: "InvalidDefinition", message: "Invalid effect definition at authorName: over the limit" } })).toBe("validation");
+    expect(errorCategory({ data: { kind: "RateLimited", name: "invalid", retryAfter: 5 } })).toBe("rate_or_capacity_limit");
+    expect(errorCategory({ data: { kind: "Other", message: "Effect not found" } })).toBe("unavailable");
+    expect(errorCategory({ data: { message: 5 } })).toBe("unknown");
+    expect(errorCategory({ data: null })).toBe("unknown");
   });
 });
 

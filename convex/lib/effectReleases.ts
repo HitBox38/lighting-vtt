@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx, MutationCtx } from "../_generated/server";
+import { omitOversizedMetadata } from "../../shared/effects";
 import { findThumbnail } from "./thumbnailJobs";
 
 export async function versionReleasesEnabled(ctx: QueryCtx | MutationCtx): Promise<boolean> {
@@ -25,24 +26,24 @@ export function canReadVersion(effect: Doc<"effects">, version: Doc<"effectVersi
 export async function releaseSnapshot(ctx: QueryCtx | MutationCtx, effect: Doc<"effects">, version: Doc<"effectVersions">) {
   const thumbnail = await findThumbnail(ctx, effect._id);
   const thumbnailStorageId = version.generatedThumbnailStorageId ?? (thumbnail?.renderedVersion === version.version ? thumbnail.storageId : undefined);
-  return {
+  return omitOversizedMetadata({
     name: version.name, description: version.description, category: version.category ?? "Other",
     source: version.source, thumbnailUrl: version.thumbnailUrl, thumbnailKey: version.thumbnailKey,
     ...(thumbnailStorageId ? { thumbnailStorageId } : {}),
-  };
+  });
 }
 
 /** Never attach the latest draft's metadata or generated image to a public response. */
 export async function publicEffect(ctx: QueryCtx, effect: Doc<"effects">) {
-  const catalog = effect.releasedCatalog;
+  const { releasedCatalog: catalog, ...row } = effect;
   const { thumbnailStorageId, ...metadata } = catalog ?? { name: effect.name, description: effect.description };
   const generatedThumbnailUrl = thumbnailStorageId ? await ctx.storage.getUrl(thumbnailStorageId) : null;
-  return {
-    ...effect, ...metadata,
+  return omitOversizedMetadata({
+    ...row, ...metadata,
     searchText: effect.publicSearchText,
     latestVersion: effect.publishedVersion ?? 0,
     thumbnailUrl: catalog?.thumbnailUrl, thumbnailKey: catalog?.thumbnailKey,
     updatedAt: effect.publishedAt ?? effect.updatedAt,
     ...(generatedThumbnailUrl ? { generatedThumbnailUrl, thumbnailVersion: effect.publishedVersion, thumbnailStatus: "ready" } : {}),
-  };
+  });
 }
