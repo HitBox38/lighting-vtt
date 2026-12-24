@@ -32,15 +32,7 @@ export function getActivePlayerIds(scene: unknown): string[] {
   return Array.isArray(ids) ? (ids as string[]) : [];
 }
 
-export function getDmLastSeen(scene: unknown): number | undefined {
-  if (!scene || typeof scene !== "object" || !("dmLastSeen" in scene)) {
-    return undefined;
-  }
-  const value = (scene as { dmLastSeen?: unknown }).dmLastSeen;
-  return typeof value === "number" ? value : undefined;
-}
-
-export function isDmRecentlySeen(dmLastSeen: number | undefined, now: number): boolean {
+export function isDmRecentlySeen(dmLastSeen: number | null | undefined, now: number): boolean {
   return typeof dmLastSeen === "number" && now - dmLastSeen < 45_000;
 }
 

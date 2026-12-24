@@ -3,11 +3,19 @@ import { useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { toast } from "sonner";
 import type { ScenePlayer } from "@shared/index";
+import { ConvexError } from "convex/values";
 
 import { api } from "../../../../../../../convex/_generated/api";
 import type { Id } from "../../../../../../../convex/_generated/dataModel";
 import { usePendingAction } from "@/components/organisms/PlayersSheet/hooks/usePendingAction";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
+import { describeMutationError } from "@/lib/effects/errors";
+
+const showUpdateError = (error: unknown) => {
+  toast.error(error instanceof ConvexError
+    ? describeMutationError(error)
+    : "Player not updated. Check your connection and try again.");
+};
 
 export function usePlayerCardActions({
   player,
@@ -52,7 +60,7 @@ export function usePlayerCardActions({
         playerId: player.id,
         playerName: editPlayerName.trim(),
         characterName: editCharacterName.trim(),
-      });
+      }).catch(showUpdateError);
       posthog.capture(ANALYTICS_EVENTS.PlayersPlayerUpdated);
       setIsEditing(false);
     },
@@ -62,7 +70,7 @@ export function usePlayerCardActions({
         creatorId,
         playerId: player.id,
         active: !isActive,
-      });
+      }).catch(showUpdateError);
       posthog.capture(ANALYTICS_EVENTS.PlayersPlayerActiveToggled, { active: !isActive });
     },
     isRemoveOpen,
@@ -84,7 +92,7 @@ export function usePlayerCardActions({
         creatorId,
         playerId: player.id,
         tokenInstanceIds: [...player.tokenInstanceIds, tokenInstanceId],
-      });
+      }).catch(showUpdateError);
       posthog.capture(ANALYTICS_EVENTS.PlayersTokenAssigned);
     },
     unassignToken: (tokenInstanceId: string) => {
@@ -93,7 +101,7 @@ export function usePlayerCardActions({
         creatorId,
         playerId: player.id,
         tokenInstanceIds: player.tokenInstanceIds.filter((id) => id !== tokenInstanceId),
-      });
+      }).catch(showUpdateError);
       posthog.capture(ANALYTICS_EVENTS.PlayersTokenUnassigned);
     },
   };

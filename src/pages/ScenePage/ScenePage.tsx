@@ -23,7 +23,7 @@ export function ScenePage() {
     lastAppliedUpdatedAtRef,
   });
   usePlayerTokenPositions({ scene, sceneLoaded, isGM: isGM && isSceneCreator, isRemotePlayer });
-  const dmOnline = useDmOnline(scene);
+  const dmOnline = useDmOnline(sceneId, remotePlayerId);
 
   if (scene === undefined) {
     return (

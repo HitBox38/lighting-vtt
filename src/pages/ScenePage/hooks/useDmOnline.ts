@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
+import { useConvexAuth, useQuery } from "convex/react";
 
-import { getDmLastSeen, isDmRecentlySeen } from "@/pages/ScenePage/helpers";
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { readGuestPlayerToken } from "@/lib/playerSession";
+import { isDmRecentlySeen } from "@/pages/ScenePage/helpers";
 
-export function useDmOnline(scene: unknown) {
-  const dmLastSeenTimestamp = getDmLastSeen(scene);
+/** DM presence for the remote player's HUD, kept apart from the scene so heartbeats stay small. */
+export function useDmOnline(sceneId: string | null, playerId: string | null) {
+  const { isLoading } = useConvexAuth();
+  const dmLastSeenTimestamp = useQuery(api.players.getDmLastSeen, sceneId && playerId && !isLoading ? {
+    sceneId: sceneId as Id<"scenes">,
+    playerId,
+    guestToken: readGuestPlayerToken(sceneId, playerId),
+  } : "skip");
   const [dmOnline, setDmOnline] = useState(false);
 
   useEffect(() => {
