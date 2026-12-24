@@ -12,7 +12,7 @@ import { describeMutationError, mutationRetryAt } from "@/lib/effects/errors";
 import { computeStateHash } from "@/stores/lightStore/helpers";
 import type { LightStoreApi, LightStoreState, TokenStoreApi } from "@/stores/lightStore/types";
 
-const presetFailureReason = (error: unknown) =>
+const failureReason = (error: unknown) =>
   error instanceof ConvexError ? describeMutationError(error) : "Check your connection and try again.";
 
 export const persistPreset = (sceneId: string, creatorId: string, preset: LightPreset, operation: "new" | "update", count: number, onAnswer?: (saved: boolean) => void): void => {
@@ -31,7 +31,7 @@ export const persistPreset = (sceneId: string, creatorId: string, preset: LightP
       onAnswer?.(false);
       if (measurable()) capture(ANALYTICS_EVENTS.PresetMutationFailed, { scene_id: sceneId, role: "gm", operation, error_category: errorCategory(error) });
       console.error("Failed to persist preset:", error);
-      toast.error(`Preset not saved. ${presetFailureReason(error)}`);
+      toast.error(`Preset not saved. ${failureReason(error)}`);
     });
 };
 
@@ -56,7 +56,7 @@ export const removePersistedPreset = (
       onAnswer?.(false);
       if (measurable()) capture(ANALYTICS_EVENTS.PresetMutationFailed, { scene_id: sceneId, role: "gm", operation: "delete", error_category: errorCategory(error) });
       console.error("Failed to delete preset:", error);
-      toast.error(`Preset not deleted. ${presetFailureReason(error)}`);
+      toast.error(`Preset not deleted. ${failureReason(error)}`);
     });
 };
 
@@ -77,6 +77,8 @@ interface SceneSession {
   failed: boolean;
   /** The scene as last scheduled, until its save starts. */
   waiting: ReturnType<typeof readScene> | null;
+  /** The user has left the scene's page, so nothing shows its save status. */
+  pageClosed: boolean;
   /** Analytics count per visit; saving does not depend on it. */
   context: ReturnType<typeof getAnalyticsContext>;
   trackedEdit: boolean;
@@ -93,18 +95,22 @@ const readScene = (sceneId: string, creatorId: string, lightStore: LightStoreApi
 const hashScene = (scene: ReturnType<typeof readScene>) =>
   computeStateHash(scene.lights, scene.mirrors, scene.effects, scene.tokenTemplates, scene.tokens);
 
-let sendWaitingEdit = () => {};
+/** Each window has one persister, which fills this in. */
+let trackPage: (sceneId: string | null) => () => void = () => () => {};
 
-/** Saves an edit without the usual pause. Player moves stop reaching the stores once the scene page closes, so a later save could undo them. */
-export const saveWaitingEdit = () => sendWaitingEdit();
+/**
+ * Tells autosave which scene the page shows. The returned function ends that and saves a waiting edit at once:
+ * player moves stop reaching the stores when the page closes, so a later save could undo them.
+ */
+export const trackScenePage = (sceneId: string | null) => trackPage(sceneId);
 
 export const createScenePersister = (lightStore: LightStoreApi, tokenStore: TokenStoreApi) => {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let savedDisplayTimer: ReturnType<typeof setTimeout> | null = null;
   let session: SceneSession | null = null;
-  /** When a rate-limited save may be sent again; 0 when none is waiting. */
+  /** When the server accepts saves again. Its limit counts all of the DM's scenes together, so this is not per scene. */
   let retryAt = 0;
-  /** The last save sent for each scene, across sessions. */
+  /** The last save sent or planned for each scene that was not opened again since. */
   const newestSaves = new Map<string, object>();
 
   /** What the server will hold once every save has its result; null when that is unknown. */
@@ -141,9 +147,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         owner.failed = false;
         if (measurable() && owner.trackedFailure) capture(ANALYTICS_EVENTS.SceneAutosaveRecovered, properties);
         owner.trackedFailure = false;
-        if (session !== owner) return;
-        retryAt = 0;
-        setStatus("saved");
+        if (session === owner) setStatus("saved");
       })
       .catch((error) => {
         owner.unresolved--;
@@ -153,15 +157,9 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         owner.inFlight = null;
         const retry = mutationRetryAt(error);
         if (retry !== null) {
-          if (session === owner) {
-            retryAt = retry;
-            schedulePersist();
-          } else {
-            // If the scene was opened or saved again meanwhile, its newer state must not be replaced.
-            setTimeout(() => {
-              if (session?.sceneId !== owner.sceneId && newestSaves.get(owner.sceneId) === save) send(owner, scene);
-            }, retry - Date.now());
-          }
+          retryAt = retry;
+          if (session === owner) schedulePersist();
+          else if (newestSaves.get(owner.sceneId) === save) sendWhenAllowed(owner, scene);
           return;
         }
         owner.failed = true;
@@ -170,12 +168,25 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
           owner.trackedFailure = true;
         }
         if (session === owner) setStatus("error");
-        // Expected rejections explain what to change; the next edit saves again.
-        if (error instanceof ConvexError) {
-          const reason = describeMutationError(error);
-          toast.error(session === owner ? reason : `Your last changes to the previous scene were not saved. ${reason}`, { id: SAVE_ERROR_TOAST });
+        if (session !== owner || owner.pageClosed) {
+          toast.error(`Your last changes to the previous scene were not saved. ${failureReason(error)}`, { id: SAVE_ERROR_TOAST });
+        } else if (error instanceof ConvexError) {
+          // Expected rejections explain what to change; the next edit saves again.
+          toast.error(describeMutationError(error), { id: SAVE_ERROR_TOAST });
         }
       });
+  };
+
+  /** Sends the last state of a scene that was left, unless that scene is opened or saved again during the wait. */
+  const sendWhenAllowed = (owner: SceneSession, scene: ReturnType<typeof readScene>) => {
+    const wait = retryAt - Date.now();
+    if (wait <= 0) {
+      send(owner, scene);
+      return;
+    }
+    const plan = {};
+    newestSaves.set(owner.sceneId, plan);
+    setTimeout(() => { if (newestSaves.get(owner.sceneId) === plan) send(owner, scene); }, wait);
   };
 
   /** The stores no longer hold this scene as its creator sees it. */
@@ -185,7 +196,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     setStatus("idle");
     // Losing the creator's view of the same scene means signing out, and only the creator can save.
     if (!left.waiting || nextSceneId === left.sceneId) return;
-    if (hashScene(left.waiting) !== expectedHash(left)) send(left, left.waiting);
+    if (hashScene(left.waiting) !== expectedHash(left)) sendWhenAllowed(left, left.waiting);
   };
 
   const saveCurrent = (owner: SceneSession) => {
@@ -199,9 +210,13 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     }
     // A save on its way reports its own result.
     if (owner.inFlight) return;
-    if (retryAt || owner.failed) setStatus("idle");
-    retryAt = 0;
+    if (lightStore.getState().saveStatus !== "saved") setStatus("idle");
     owner.failed = owner.trackedFailure = false;
+  };
+
+  const saveAfter = (owner: SceneSession, pause: number) => {
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => saveCurrent(owner), Math.max(pause, retryAt - Date.now()));
   };
 
   const schedulePersist = () => {
@@ -210,8 +225,10 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     if (!sceneId || !creatorId) return;
 
     const context = getAnalyticsContext();
+    // The server's copy was just loaded, so an older save must not be sent over it.
+    if (!session) newestSaves.delete(sceneId);
     const owner = session ??= {
-      sceneId, creatorId, savedHash: initialStateHash, inFlight: null, unresolved: 0, failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
+      sceneId, creatorId, pageClosed: false, savedHash: initialStateHash, inFlight: null, unresolved: 0, failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
     };
     // Retries can be scheduled from another page, which is not a visit to this scene.
     if (context.scene_visit_id && context.scene_visit_id !== owner.context.scene_visit_id) {
@@ -220,15 +237,19 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     }
     owner.waiting = readScene(sceneId, creatorId, lightStore, tokenStore);
 
-    if (persistTimer) clearTimeout(persistTimer);
-    persistTimer = setTimeout(() => saveCurrent(owner), Math.max(DEBOUNCE_DELAY, retryAt - Date.now()));
+    saveAfter(owner, owner.pageClosed ? 0 : DEBOUNCE_DELAY);
   };
 
-  sendWaitingEdit = () => {
-    // A rate-limited save keeps its own wait.
-    if (!session?.waiting || retryAt > Date.now()) return;
-    if (persistTimer) clearTimeout(persistTimer);
-    saveCurrent(session);
+  trackPage = (sceneId) => {
+    if (session?.sceneId === sceneId) session.pageClosed = false;
+    return () => {
+      if (!session) return;
+      session.pageClosed = true;
+      if (!session.waiting) return;
+      if (persistTimer) clearTimeout(persistTimer);
+      if (retryAt > Date.now()) saveAfter(session, 0);
+      else saveCurrent(session);
+    };
   };
   return schedulePersist;
 };

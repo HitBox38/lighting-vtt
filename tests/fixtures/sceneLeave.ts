@@ -25,15 +25,22 @@ mock.module("../../src/lib/analytics", () => ({
 mock.module("../../src/lib/analyticsOperation", () => ({ analyticsOperationGuard: () => () => true }));
 console.error = () => {};
 // The page hook runs without a renderer: stores are read directly, and effects run and clean up as React would.
-let closePage: (() => void) | null = null;
+type Effect = { run: () => void | (() => void); deps: unknown[]; cleanUp?: void | (() => void) };
+let mounted: Effect[] = [];
+let rendered: Effect[] = [];
 const react = { ...(await import("react")) };
 const hooks = {
   useRef: (current: unknown) => ({ current }), useCallback: (run: unknown) => run, useDebugValue() {},
   useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
-  useEffect: (run: () => void | (() => void), deps: unknown[]) => {
-    if (deps.length) run();
-    else closePage ??= run() || (() => {});
-  },
+  useEffect: (run: Effect["run"], deps: unknown[]) => { rendered.push({ run, deps }); },
+};
+/** Cleans up every effect with changed dependencies before running any of them again. */
+const commit = () => {
+  const previous = mounted;
+  const changed = rendered.map(({ deps }, index) => !previous[index] || deps.some((dep, i) => dep !== previous[index].deps[i]));
+  mounted = rendered.map((effect, index) => (changed[index] ? effect : previous[index]));
+  changed.forEach((again, index) => { if (again) previous[index]?.cleanUp?.(); });
+  for (const [index, effect] of mounted.entries()) if (changed[index]) effect.cleanUp = effect.run();
 };
 mock.module("react", () => ({ ...react, ...hooks, default: { ...react, ...hooks } }));
 
@@ -67,15 +74,25 @@ const token = (id: string) => ({ id, templateId: "template", x: 0, y: 0, size: 2
 const edit = (...ids: string[]) => useTokenStore.setState({ tokens: ids.map(token) });
 /** Each scene has its own light, mirror and template, so content saved under the wrong scene is noticed. */
 const own = (id: string) => ({ lights: [{ id: `${id}-light` }], mirrors: [{ id: `${id}-mirror` }], tokenTemplates: [{ id: `${id}-template` }] });
-const open = (id: string, stored: string[] = []) => {
+const render = (scene: object | null | undefined, id: string) => {
+  rendered = [];
+  showScene(scene as never, id);
+  commit();
+};
+/** Moves to a scene whose data has not arrived yet. */
+const startOpening = (id: string) => {
   location.search = `?id=${id}`;
   location.href = `https://test.invalid/scene${location.search}`;
   setAnalyticsScene({ scene_id: id, role: "gm", scene_visit_id: `visit-${++visits}` });
-  showScene({ creatorId: "dm", isCreator: true, ...own(id), tokens: stored.map(token) } as never, id);
+  render(undefined, id);
+};
+const open = (id: string, stored: string[] = []) => {
+  startOpening(id);
+  render({ creatorId: "dm", isCreator: true, ...own(id), tokens: stored.map(token) }, id);
 };
 const goToLibrary = () => {
-  closePage?.();
-  closePage = null;
+  for (const { cleanUp } of mounted) cleanUp?.();
+  mounted = [];
   location.search = "";
   location.href = "https://test.invalid/library";
   setAnalyticsScene({});
@@ -86,6 +103,7 @@ const sent = () => saves.map(({ args }) => {
   return [args.id, args.tokens.map((entry) => entry.id).join()];
 });
 const tooLarge = () => new ConvexError("This scene is too large to save.");
+const notSaved = "Your last changes to the previous scene were not saved.";
 const limited = (retryAfter: number) => new ConvexError({ kind: "RateLimited", retryAfter, message: "Too many changes at once." });
 
 open("one");
@@ -133,7 +151,7 @@ if (scenario === "library") {
   assert.equal(saves.length, 5);
   assert.deepEqual(toasts, []);
   saves[4].reject(tooLarge()); await settle();
-  assert.deepEqual(toasts, ["This scene is too large to save."]);
+  assert.deepEqual(toasts, [`${notSaved} This scene is too large to save.`]);
   open("one");
   assert.equal(status(), "error");
   edit("b");
@@ -173,7 +191,7 @@ if (scenario === "another-scene") {
   await advance(2000);
   assert.equal(status(), "saving");
   saves[3].reject(tooLarge()); await settle();
-  assert.deepEqual(toasts, ["Your last changes to the previous scene were not saved. This scene is too large to save."]);
+  assert.deepEqual(toasts, [`${notSaved} This scene is too large to save.`]);
   assert.equal(status(), "saving", "the current scene keeps its own status");
   saves[4].resolve(); await settle();
   assert.equal(status(), "saved");
@@ -186,6 +204,65 @@ if (scenario === "another-scene") {
   open("one", ["b"]);
   await advance(10_000);
   assert.equal(saves.length, 6);
+
+  // The same goes when that visit is over again before the retry is due.
+  edit("d");
+  open("two", ["x"]);
+  saves[6].reject(limited(3000)); await settle();
+  open("one", ["b"]);
+  open("two", ["x"]);
+  await advance(10_000);
+  assert.equal(saves.length, 7);
+}
+
+if (scenario === "loading") {
+  // The edit is saved on the way out, not once the next scene has arrived.
+  edit("a");
+  await advance(500);
+  startOpening("two");
+  assert.deepEqual(sent(), [["one", "a"]]);
+  saves[0].resolve(); await settle();
+  open("two", ["x"]);
+  await advance(5000);
+  assert.equal(saves.length, 1, "it is not sent twice");
+
+  // That also holds when the next scene turns out to be unavailable.
+  edit("y");
+  startOpening("gone");
+  render(null, "gone");
+  assert.deepEqual(sent().slice(1), [["two", "y"]]);
+  saves[1].reject(new Error("offline")); await settle();
+  assert.deepEqual(toasts, [`${notSaved} Check your connection and try again.`]);
+  goToLibrary();
+  await advance(5000);
+  assert.equal(saves.length, 2);
+}
+
+if (scenario === "failure") {
+  // On the scene itself the save status shows an unexpected failure.
+  edit("a");
+  await advance(2000);
+  saves[0].reject(new Error("offline")); await settle();
+  assert.equal(status(), "error");
+  assert.deepEqual(toasts, []);
+  // Anywhere else nothing shows that status, so a message is needed.
+  for (const leave of [goToLibrary, () => open("two")]) {
+    open("one");
+    edit(`${saves.length}`);
+    leave();
+    toasts.length = 0;
+    saves.at(-1)!.reject(new Error("offline")); await settle();
+    assert.deepEqual(toasts, [`${notSaved} Check your connection and try again.`]);
+  }
+  // Back on the scene before the answer, the status is enough again.
+  open("one");
+  edit("b");
+  goToLibrary();
+  open("one");
+  toasts.length = 0;
+  saves.at(-1)!.reject(new Error("offline")); await settle();
+  assert.equal(status(), "error");
+  assert.deepEqual(toasts, []);
 }
 
 if (scenario === "limited") {
@@ -211,6 +288,45 @@ if (scenario === "limited") {
   saves[2].reject(limited(3000)); saves[3].resolve(); await settle();
   await advance(10_000);
   assert.equal(saves.length, 4);
+
+  // The server refuses everything until the wait ends, so leaving during it sends nothing early.
+  open("one", ["c"]);
+  edit("d");
+  await advance(2000);
+  saves[4].reject(limited(3000)); await settle();
+  edit("e");
+  await advance(500);
+  open("two");
+  // The limit counts all of the DM's scenes, so the next one waits as well, but no longer than that.
+  edit("x");
+  goToLibrary();
+  await advance(2499);
+  assert.equal(saves.length, 5);
+  await advance(1);
+  assert.deepEqual(sent().slice(5).sort(), [["one", "e"], ["two", "x"]]);
+  for (const save of saves.slice(5)) save.resolve();
+  await settle();
+
+  // A retry from another page follows the server's wait, not the longer pause between edits.
+  open("two");
+  edit("y");
+  goToLibrary();
+  saves[7].reject(limited(500)); await settle();
+  await advance(500);
+  assert.deepEqual(sent().slice(8), [["two", "y"]]);
+  saves[8].resolve(); await settle();
+
+  // Opening the scene again cancels an edit that is still waiting to be sent.
+  open("one", ["e"]);
+  edit("f");
+  await advance(2000);
+  saves[9].reject(limited(3000)); await settle();
+  open("two");
+  open("one", ["e"]);
+  open("two");
+  await advance(10_000);
+  assert.equal(saves.length, 10);
+  assert.deepEqual(toasts, []);
 }
 
 if (scenario === "undo") {
@@ -230,9 +346,10 @@ if (scenario === "undo") {
   await advance(2000);
   saves[3].reject(limited(3000)); await settle();
   open("two");
+  assert.equal(saves.length, 4, "the wait still applies");
+  await advance(3000);
   assert.deepEqual(sent().slice(2), [["one", "b"], ["one", ""], ["one", ""]]);
   saves[2].resolve(); saves[4].resolve(); await settle();
-  await advance(3000);
 
   // Undoing a rejected edit ends that failure, so the next save is not a recovery.
   events.length = 0;
