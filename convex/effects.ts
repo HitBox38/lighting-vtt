@@ -476,7 +476,7 @@ export const getVersions = query({
           q.eq("effectId", id).eq("version", ref.version),
         )
         .unique();
-      if (row && (canReadVersion(effect, row, userId, versioned) || (effect.visibility !== "hidden" && readableScene?.creatorId === effect.authorId && pinnedByScene.has(key)))) out.push(row);
+      if (row && (canReadVersion(effect, row, userId, versioned) || (effect.visibility !== "hidden" && readableScene?.creatorId === effect.authorId && pinnedByScene.has(key)))) out.push(omitOversizedMetadata(row));
     }
     return out;
   },

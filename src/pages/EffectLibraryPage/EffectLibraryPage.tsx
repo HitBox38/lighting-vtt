@@ -113,6 +113,8 @@ function ShaderHoverPreviewPortal({
 }
 
 interface CatalogSummary {
+  /** The query these numbers belong to. */
+  key: string;
   loading: boolean;
   count: number;
 }
@@ -152,10 +154,11 @@ function CatalogEffects({
   });
   const loading = result.status === "LoadingFirstPage";
   const count = result.results.length;
+  const key = JSON.stringify(args);
   useEffect(() => {
-    onSummary({ loading, count });
-    return () => onSummary({ loading: false, count: 0 });
-  }, [loading, count, onSummary]);
+    onSummary({ key, loading, count });
+    return () => onSummary({ key, loading: false, count: 0 });
+  }, [key, loading, count, onSummary]);
   const showEmptyState = !loading && count === 0 && !hideEmptyState;
 
   return (
@@ -277,6 +280,7 @@ export function EffectLibraryPage() {
   const admin =
     useQuery(api.effects.amAdmin, isAuthenticated ? {} : "skip") ?? false;
   const [catalog, setCatalog] = useState<CatalogSummary>({
+    key: "",
     loading: true,
     count: 0,
   });
@@ -286,6 +290,8 @@ export function EffectLibraryPage() {
     category: activeCategory,
     sort: searchActive ? ("newest" as const) : sort,
   };
+  const argsKey = JSON.stringify(catalogArgs);
+  const catalogLoading = catalog.loading || catalog.key !== argsKey;
   const update = (key: string, value: string | null, replace = false) =>
     setParams(
       (current) => {
@@ -339,7 +345,7 @@ export function EffectLibraryPage() {
   const visibleResultCount = catalog.count + (showBasics ? basics.length : 0);
   const browsingEffects = tab !== "reports" && !(tab === "mine" && !isAuthenticated);
   const resultAnnouncement = browsingEffects
-    ? catalog.loading
+    ? catalogLoading
       ? "Loading effects."
       : `${EffectLibraryPresenter.countLabel(visibleResultCount)}. Search ${
           search || "empty"
@@ -671,7 +677,7 @@ export function EffectLibraryPage() {
             </div>
           ) : (
             <CatalogBoundary
-              key={JSON.stringify(catalogArgs)}
+              key={argsKey}
               message={
                 tab === "mine"
                   ? "Your effects could not be loaded."
