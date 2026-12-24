@@ -106,10 +106,15 @@ export const useTokenStore = create<TokenStoreState>()(
         tokenTemplates: cloneSerializable(tokenTemplates),
         tokens: cloneSerializable(repairTokenPositions(tokens)),
         placementTemplateId: null,
+        hoveredTokenId: null,
       });
     },
     applySyncedTokens: (tokenTemplates, tokens) => {
-      set({ tokenTemplates, tokens });
+      set((state) => ({
+        tokenTemplates,
+        tokens,
+        hoveredTokenId: tokens.some((token) => token.id === state.hoveredTokenId) ? state.hoveredTokenId : null,
+      }));
     },
   })),
 );

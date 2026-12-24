@@ -58,6 +58,9 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   return () => {
     const state = lightStore.getState();
     if (!state.sceneId || !state.creatorId) {
+      // A returning creator starts over from the scene loaded then.
+      if (lastScene !== null) lightStore.setState({ saveStatus: "idle" });
+      lastScene = null;
       return;
     }
 
@@ -71,7 +74,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
 
     persistTimer = setTimeout(() => {
       const current = lightStore.getState();
-      if (current.sceneId !== sceneId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
+      if (current.sceneId !== sceneId || current.creatorId !== creatorId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
       const currentTokens = tokenStore.getState();
       const currentHash = computeStateHash(
         current.lights,
@@ -103,6 +106,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
           tokens: currentTokens.tokens,
         })
         .then(() => {
+          if (lightStore.getState().creatorId !== creatorId) return;
           if (lightStore.getState().sceneId !== sceneId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
           if (measurableSave() && !trackedEdit) trackedEdit = capture(ANALYTICS_EVENTS.SceneEditPersisted, { ...context, scene_id: sceneId, role: "gm" });
           if (measurableSave() && failed) capture(ANALYTICS_EVENTS.SceneAutosaveRecovered, { ...context, scene_id: sceneId, role: "gm" });
@@ -119,6 +123,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         })
         .catch((error) => {
           console.error("Auto-save failed:", error);
+          if (lightStore.getState().creatorId !== creatorId) return;
           if (lightStore.getState().sceneId !== sceneId || getAnalyticsContext().scene_visit_id !== context.scene_visit_id) return;
           if (measurableSave() && !failed) capture(ANALYTICS_EVENTS.SceneAutosaveFailed, { ...context, scene_id: sceneId, role: "gm", error_category: errorCategory(error) });
           failed = true;
