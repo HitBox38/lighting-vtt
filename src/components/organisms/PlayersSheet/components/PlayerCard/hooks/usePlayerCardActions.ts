@@ -7,6 +7,7 @@ import { ConvexError } from "convex/values";
 
 import { api } from "../../../../../../../convex/_generated/api";
 import type { Id } from "../../../../../../../convex/_generated/dataModel";
+import { usePendingAction } from "@/components/organisms/PlayersSheet/hooks/usePendingAction";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
 import { describeMutationError } from "@/lib/effects/errors";
 
@@ -31,6 +32,8 @@ export function usePlayerCardActions({
   const updatePlayer = useMutation(api.players.updatePlayer);
   const removePlayer = useMutation(api.players.removePlayer);
   const setPlayerActive = useMutation(api.players.setPlayerActive);
+  const removal = usePendingAction();
+  const [isRemoveOpen, setIsRemoveOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editPlayerName, setEditPlayerName] = useState(player.playerName);
   const [editCharacterName, setEditCharacterName] = useState(player.characterName);
@@ -70,9 +73,18 @@ export function usePlayerCardActions({
       }).catch(showUpdateError);
       posthog.capture(ANALYTICS_EVENTS.PlayersPlayerActiveToggled, { active: !isActive });
     },
-    remove: () => {
-      void removePlayer({ sceneId, creatorId, playerId: player.id }).catch(showUpdateError);
-      posthog.capture(ANALYTICS_EVENTS.PlayersPlayerRemoved);
+    isRemoveOpen,
+    setIsRemoveOpen,
+    isRemoving: removal.isPending,
+    remove: async (resetInvite: boolean) => {
+      posthog.capture(ANALYTICS_EVENTS.PlayersPlayerRemoved, { mode: resetInvite ? "reset_link" : "keep_link" });
+      const removed = await removal.run(
+        () => removePlayer({ sceneId, creatorId, playerId: player.id, resetInvite }),
+        "Could not remove the player. Try again.",
+      );
+      if (!removed) return;
+      setIsRemoveOpen(false);
+      toast.success(resetInvite ? "Player removed and invite link reset." : "Player removed.");
     },
     assignToken: (tokenInstanceId: string) => {
       void updatePlayer({

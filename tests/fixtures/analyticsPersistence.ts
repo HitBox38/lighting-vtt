@@ -60,9 +60,46 @@ permitted = true;
 settle!.resolve(); await flushPromises();
 assert.equal(events.length, 3, "pre-consent saves are not replayed after acceptance");
 
+persist();
+Object.assign(state, { creatorId: null, lights: [{ id: "player-view" }] });
+const beforeAccountChange = settle!;
+runTimer();
+assert.equal(settle!, beforeAccountChange, "a queued save is dropped once the store no longer holds that creator's scene");
+Object.assign(state, { creatorId: "account-a", lights: [] });
+
+// The same applies to a save already on its way, and the creator starts fresh when they return.
+visit = "visit-d";
+const creatorView = { creatorId: "account-a", lights: [] };
+const playerView = { creatorId: null, lights: [{ id: "player-view" }] };
+for (const outcome of ["resolve", "reject"] as const) {
+  Object.assign(state, creatorView);
+  tokenState.tokens = [{ id: `saved-${outcome}` }];
+  persist(); runTimer(); settle!.resolve(); await flushPromises();
+  assert.equal(state.saveStatus, "saved");
+  tokenState.tokens = [{ id: `late-${outcome}` }];
+  persist(); runTimer();
+  assert.equal(state.saveStatus, "saving");
+  const pending = settle!;
+  const eventCount = events.length;
+  Object.assign(state, playerView); persist();
+  assert.equal(state.saveStatus, "idle", "the player view has no save status");
+  if (outcome === "resolve") pending.resolve();
+  else pending.reject(new Error("private network diagnostic"));
+  await flushPromises();
+  assert.equal(state.saveStatus, "idle", "a late result does not reach another view");
+  assert.equal(events.length, eventCount);
+  // Undoing the late edit after returning must reach the server, which may hold that edit.
+  Object.assign(state, creatorView, { initialStateHash: "reloaded" });
+  tokenState.tokens = [{ id: `saved-${outcome}` }];
+  persist(); runTimer();
+  assert.notEqual(settle!, pending, "the returning creator's state is compared with the reloaded scene");
+  settle!.resolve(); await flushPromises();
+}
+
 const preset = { id: "preset-a", name: "private preset", lights: [], mirrors: [], effects: [] };
+const beforePreset = events.length;
 persistPreset("scene-a", "account-a", preset as never, "new", 1);
-assert.equal(events.length, 3);
+assert.equal(events.length, beforePreset);
 settle!.resolve(); await flushPromises();
 assert.equal(events.at(-1)!.event, "preset_saved_new");
 removePersistedPreset("scene-a", "account-a", "preset-a");

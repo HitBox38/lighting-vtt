@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface GenerateInvitePromptProps {
+  isPending: boolean;
   onGenerate: () => void;
 }
 
-export function GenerateInvitePrompt({ onGenerate }: GenerateInvitePromptProps) {
+export function GenerateInvitePrompt({ isPending, onGenerate }: GenerateInvitePromptProps) {
   return (
     <div
       className={cn(
@@ -21,10 +22,10 @@ export function GenerateInvitePrompt({ onGenerate }: GenerateInvitePromptProps) 
       <div>
         <p className="mb-1 text-sm font-medium">Share Your Table</p>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Generate an invite link so players can join this scene remotely.
+          Invites are off. Generate a link so players can join this scene remotely.
         </p>
       </div>
-      <Button size="sm" className="gap-2 shadow-sm" onClick={onGenerate}>
+      <Button size="sm" className="gap-2 shadow-sm" onClick={onGenerate} disabled={isPending}>
         <Sparkles className="size-3.5" aria-hidden="true" />
         Generate Invite Link
       </Button>

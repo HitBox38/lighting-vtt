@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
+import { isValidTokenPosition } from "../shared/index";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken, hasGuestPlayerSession } from "./lib/playerAuth";
 import { canReadScene } from "./lib/sceneAuth";
@@ -90,6 +91,27 @@ export const regenerateInviteCode = mutation({
     const code = generateInviteCode();
     await ctx.db.patch(args.sceneId, { inviteCode: code });
     return code;
+  },
+});
+
+/** Turn invites off. Seated players stay; new joins need a newly created code. */
+export const disableInvites = mutation({
+  args: {
+    sceneId: v.id("scenes"),
+    creatorId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await assertCreatorMatchesIdentity(ctx, args.creatorId);
+    const scene = await ctx.db.get(args.sceneId);
+    if (!scene) throw new Error("Scene not found");
+    if (scene.creatorId !== args.creatorId) {
+      throw new Error("Unauthorized: only the scene creator can turn off invites");
+    }
+
+    if (scene.inviteCode === undefined) return null;
+    await ctx.db.patch(args.sceneId, { inviteCode: undefined });
+    return null;
   },
 });
 
@@ -324,12 +346,13 @@ export const updatePlayer = mutation({
   },
 });
 
-/** DM removes a player from a scene. */
+/** DM removes a player from a scene, optionally replacing the invite code with it. */
 export const removePlayer = mutation({
   args: {
     sceneId: v.id("scenes"),
     creatorId: v.string(),
     playerId: v.string(),
+    resetInvite: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -344,14 +367,19 @@ export const removePlayer = mutation({
     const players = scene.players ?? [];
     const nextPlayers = players.filter((p) => p.id !== args.playerId);
     if (nextPlayers.length === players.length) {
-      throw new Error("Player not found");
+      throw new ConvexError("That player was already removed.");
     }
 
     const activePlayerIds = (scene.activePlayerIds ?? []).filter(
       (id) => id !== args.playerId,
     );
 
-    await ctx.db.patch(args.sceneId, { players: nextPlayers, activePlayerIds });
+    await ctx.db.patch(args.sceneId, {
+      players: nextPlayers,
+      activePlayerIds,
+      // Invites that are off stay off.
+      ...(args.resetInvite && scene.inviteCode ? { inviteCode: generateInviteCode() } : {}),
+    });
     const session = await ctx.db.query("guestPlayerSessions")
       .withIndex("by_sceneId_and_playerId", (q) => q.eq("sceneId", args.sceneId).eq("playerId", args.playerId))
       .unique();
@@ -412,6 +440,10 @@ export const moveToken = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    // v.number() also accepts NaN and infinities, which clients cannot draw.
+    if (!isValidTokenPosition(args)) {
+      throw new ConvexError("Invalid token position. Move the token closer to the map and try again.");
+    }
     const scene = await ctx.db.get(args.sceneId);
     if (!scene) throw new Error("Scene not found");
 
@@ -427,18 +459,16 @@ export const moveToken = mutation({
       throw new Error("It is not your turn to move tokens");
     }
 
-    if (!player.tokenInstanceIds.includes(args.tokenId)) {
+    // Players do not see hidden tokens, so those answer exactly like unassigned ones.
+    const movable = scene.tokens?.find((token) => token.id === args.tokenId && !token.hidden);
+    if (!movable || !player.tokenInstanceIds.includes(args.tokenId)) {
       throw new Error("You are not assigned to this token");
     }
     await limitSceneActivity(ctx, "playerMove", `${args.sceneId}:${args.playerId}`);
     await limitSceneActivity(ctx, "tableMoves", scene.creatorId);
 
     const tokens = scene.tokens ?? [];
-    const tokenIndex = tokens.findIndex((t) => t.id === args.tokenId);
-    if (tokenIndex === -1) throw new Error("Token not found");
-
-    const nextTokens = [...tokens];
-    nextTokens[tokenIndex] = { ...nextTokens[tokenIndex], x: args.x, y: args.y };
+    const nextTokens = tokens.map((token) => token === movable ? { ...token, x: args.x, y: args.y } : token);
 
     await ctx.db.patch(args.sceneId, {
       tokens: nextTokens,

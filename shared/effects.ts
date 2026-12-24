@@ -30,6 +30,10 @@ export const EFFECT_LIMITS = {
   maxDescriptionLength: 500,
   maxParamKeyLength: 24,
   maxParamLabelLength: 40,
+  /** Characters. Generated UploadThing URLs and keys are well under 100. */
+  maxThumbnailUrlLength: 500,
+  maxThumbnailKeyLength: 200,
+  maxSourceEffectIdLength: 200,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -141,9 +145,12 @@ export const effectDefinitionSchema = z
     coverage: effectCoverageSchema,
     blend: effectBlendSchema,
     category: effectCategorySchema.optional(),
-    thumbnailUrl: z.string().url().optional(),
-    thumbnailKey: z.string().optional(),
-    source: z.object({ effectId: z.string(), version: z.number().int().positive() }).optional(),
+    thumbnailUrl: z.string().url().max(EFFECT_LIMITS.maxThumbnailUrlLength, "Thumbnail address is too long").optional(),
+    thumbnailKey: z.string().max(EFFECT_LIMITS.maxThumbnailKeyLength, "Thumbnail key is too long").optional(),
+    source: z.object({
+      effectId: z.string().max(EFFECT_LIMITS.maxSourceEffectIdLength, "Source effect id is too long"),
+      version: z.number().int().positive(),
+    }).optional(),
   })
   .strict()
   .superRefine((def, ctx) => {
@@ -181,6 +188,15 @@ export const effectDefinitionSchema = z
   });
 
 export type EffectDefinition = z.infer<typeof effectDefinitionSchema>;
+
+/** Stored rows can predate the length limits above. Leaves out values that exceed them. */
+export function omitOversizedMetadata<T extends Pick<EffectDefinition, "thumbnailUrl" | "thumbnailKey" | "source">>(row: T): T {
+  const result = { ...row };
+  if (row.thumbnailUrl && row.thumbnailUrl.length > EFFECT_LIMITS.maxThumbnailUrlLength) delete result.thumbnailUrl;
+  if (row.thumbnailKey && row.thumbnailKey.length > EFFECT_LIMITS.maxThumbnailKeyLength) delete result.thumbnailKey;
+  if (row.source && row.source.effectId.length > EFFECT_LIMITS.maxSourceEffectIdLength) delete result.source;
+  return result;
+}
 
 // ---------------------------------------------------------------------------
 // Instance (what a scene stores)

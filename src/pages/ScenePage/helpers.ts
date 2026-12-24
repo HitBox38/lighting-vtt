@@ -1,5 +1,5 @@
 import type { RemotePlayerInfo } from "@/components/organisms/RemotePlayerHud/types";
-import type { ScenePlayerSnapshot, SceneRole } from "@/pages/ScenePage/types";
+import type { ScenePlayerSnapshot, SceneRole, SceneSnapshot } from "@/pages/ScenePage/types";
 
 export function resolveSceneRole(isGM: boolean, isRemotePlayer: boolean): SceneRole {
   if (isRemotePlayer) {
@@ -9,6 +9,11 @@ export function resolveSceneRole(isGM: boolean, isRemotePlayer: boolean): SceneR
     return "gm";
   }
   return "player";
+}
+
+/** Account the scene may be saved as, or null when this caller only has the player view. */
+export function getSceneCreatorId(scene: SceneSnapshot): string | null {
+  return scene.isCreator ? scene.creatorId : null;
 }
 
 export function getScenePlayers(scene: unknown): ScenePlayerSnapshot[] {

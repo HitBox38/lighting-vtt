@@ -235,9 +235,10 @@ export const recoveryDraftSchema = z.object({
   coverage: z.object({ kind: z.enum(["circle", "none"]) }),
   blend: z.enum(["normal", "add"]),
   category: effectDefinitionSchema.shape.category,
-  source: effectDefinitionSchema.shape.source,
-  thumbnailUrl: z.string().optional(),
-  thumbnailKey: z.string().optional(),
+  // Origin details and thumbnails are optional, so unusable ones never block recovery or saving.
+  source: effectDefinitionSchema.shape.source.catch(undefined),
+  thumbnailUrl: effectDefinitionSchema.shape.thumbnailUrl.catch(undefined),
+  thumbnailKey: effectDefinitionSchema.shape.thumbnailKey.catch(undefined),
 });
 
 export function readRecoveredDraft(key: string): EffectDraft | undefined {

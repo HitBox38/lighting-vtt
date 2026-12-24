@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import { lightSchema, mirrorSchema, type Light, type LightPreset, type Mirror } from "@shared/index";
+import {
+  lightSchema,
+  mirrorSchema,
+  repairTokenPositions,
+  type Light,
+  type LightPreset,
+  type Mirror,
+} from "@shared/index";
 import {
   EFFECT_LIMITS,
   clampEffectRadius,
@@ -209,7 +216,8 @@ export const useLightStore = create<LightStoreState>()(
           mirrorsCopy,
           effectsCopy,
           tokenTemplates,
-          tokens,
+          // Matches what the token store loads, so opening a scene is not an edit.
+          repairTokenPositions(tokens),
         ),
         activePresetId: null,
       });
@@ -234,7 +242,10 @@ export const useLightStore = create<LightStoreState>()(
         }),
         activePresetId: syncedState.activePresetId,
       });
-      useTokenStore.getState().applySyncedTokens(syncedState.tokenTemplates, syncedState.tokens);
+      useTokenStore.getState().applySyncedTokens(
+        syncedState.tokenTemplates,
+        repairTokenPositions(syncedState.tokens),
+      );
     },
   })),
 );
