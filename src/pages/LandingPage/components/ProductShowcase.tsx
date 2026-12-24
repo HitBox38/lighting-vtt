@@ -1,96 +1,113 @@
-import { publicContainerStyles } from "@/lib/publicPageStyles";
 import { useState } from "react";
 import { usePostHog } from "@posthog/react";
-import { Monitor, SlidersHorizontal } from "lucide-react";
+import { Eye, EyeOff, Flame, Laptop, Tv } from "lucide-react";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
+import { PlayerWindow } from "./PlayerWindow";
+import { LightSlider } from "./LightSlider";
 
-const views = {
-  player: {
-    label: "Player view",
-    caption:
-      "The encounter, ready for the table. Your players see the map, lighting, and tokens without your editing tools.",
-    alt: "Player view of the Temple Complex Ruins with illuminated rooms, party tokens, and a glowing portal.",
-  },
-  dm: {
-    label: "DM view",
-    caption:
-      "Your side of the screen. Keep the scene controls and Effect Workshop close while you shape the encounter.",
-    alt: "The same temple encounter in DM view, with scene controls and the Effect Workshop open.",
-  },
-} as const;
-
-export function ProductShowcase() {
-  const [view, setView] = useState<keyof typeof views>("player");
-  const posthog = usePostHog();
+function Warden({ hidden }: { hidden: boolean }) {
   return (
-    <section
-      className={publicContainerStyles}
-      aria-label="Explore the tabletop views"
-    >
-      <div className="flex items-center justify-between gap-3.5 rounded-t-[10px] border border-b-0 border-(--lp-line) bg-(--lp-panel) px-[19px] py-3 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-3 max-[760px]:px-3">
-        <span className="flex items-center gap-2 text-[10px] tracking-[1.5px] text-(--lp-muted) max-[760px]:justify-center">
-          <span className="size-[5px] rounded-full bg-[#ffb547]" />
-          THE TEMPLE RUINS
-          <span className="max-[1000px]:hidden"> / EXAMPLE ENCOUNTER</span>
-        </span>
-        <div
-          className="flex gap-[3px] rounded-md border border-(--lp-line) p-[3px]"
-          role="group"
-          aria-label="Screenshot view"
-        >
-          {(["player", "dm"] as const).map((value) => {
-            const Icon = value === "player" ? Monitor : SlidersHorizontal;
-            return (
-              <button
-                key={value}
-                type="button"
-                className="flex min-h-[34px] cursor-pointer items-center justify-center gap-[7px] rounded-[3px] px-3 py-[5px] text-xs/[1.5] text-(--lp-muted) aria-pressed:bg-(--lp-text) aria-pressed:text-(--lp-bg) max-[760px]:min-h-11 max-[760px]:flex-1 max-[480px]:min-w-0 max-[480px]:px-2"
-                aria-pressed={view === value}
-                aria-controls="showcase-image"
-                onClick={() => {
-                  if (view !== value) {
-                    setView(value);
-                    posthog.capture(ANALYTICS_EVENTS.LandingShowcaseChanged, {
-                      view: value,
-                    });
-                  }
-                }}
-              >
-                <Icon size={14} aria-hidden="true" />
-                {views[value].label}
-              </button>
-            );
-          })}
-        </div>
+    <svg aria-hidden="true" viewBox="0 0 80 80" width="100%" height="100%" fill="none"
+      style={{ display: "block", filter: "drop-shadow(0 2px 4px #100000)" }}>
+      <circle cx="40" cy="40" r="37" fill="#280f13" fillOpacity={hidden ? 0.62 : 1}
+        stroke={hidden ? "#ffc5a0" : "#ff795b"} strokeDasharray={hidden ? "6 6" : undefined} strokeWidth="4" />
+      <g opacity={hidden ? 0.69 : 1}>
+        <path fill="#ff8669" d="M40 13 54 27Q62 27 64 16Q72 37 55 40L57 50 45 63 40 57 35 63 23 50 25 40Q8 37 16 16Q18 27 26 27Z"/>
+        <path fill="#38151f" d="M40 20 46 35 57 32 49 48 43 49 40 56 37 49 31 48 23 32 34 35Z"/>
+        <path fill="#fff1bd" d="M29 38 38 41 37 45 32 44ZM51 38 42 41 43 45 48 44Z" />
+      </g>
+    </svg>
+  );
+}
+
+type Scene = { revealed: boolean; torch: number; portalOpen: boolean };
+
+// Both captures share the same map coordinates. Magnify the bridge on the TV and
+// keep the editor at its original scale so visitors can see the private tools.
+function Screen({ dm = false, projected = false, revealed, torch, portalOpen }: Scene & { dm?: boolean; projected?: boolean }) {
+  const view = dm ? "dm" : "player";
+  return (
+    <div className="bridge-frame" data-view={view} data-revealed={revealed}>
+      <div className="bridge-map">
+        <img
+          width={1600} height={900} loading={projected ? "eager" : "lazy"} draggable={false}
+          src={`/landing/temple-${view}-1600.webp`}
+          srcSet={`/landing/temple-${view}-800.webp 800w, /landing/temple-${view}-1600.webp 1600w`}
+          sizes={dm ? "(max-width: 760px) 100vw, 700px" : "1600px"}
+          alt={dm ? "Lighting VTT editor with the Effects panel and the party on the bridge." : "The same bridge on the TV, without the editor."}
+        />
+        <div className="bridge-gate" data-open={portalOpen} />
+        <div className="bridge-glow" style={{ transform: `translateX(${torch}%)` }} />
+        {(dm || revealed) && (
+          <div className="table-warden" role="img" aria-label={revealed ? "The bridge warden" : "The bridge warden, hidden from players"}>
+            <Warden hidden={!revealed} />
+            {!revealed && <EyeOff aria-hidden="true" className="table-warden-eye" />}
+          </div>
+        )}
       </div>
-      <figure>
-        <div className="aspect-video overflow-hidden rounded-b-lg border border-(--lp-line) bg-[#0c0d0b]" id="showcase-image">
-          <img
-            src={`/landing/temple-${view}-1600.webp`}
-            srcSet={`/landing/temple-${view}-800.webp 800w, /landing/temple-${view}-1600.webp 1600w`}
-            sizes="(max-width: 760px) calc(100vw - 32px), (max-width: 1280px) calc(100vw - 80px), 1200px"
-            width={1600}
-            height={900}
-            alt={views[view].alt}
-            fetchPriority="high"
-            className="block size-full object-cover"
-          />
+    </div>
+  );
+}
+
+export function ProductShowcase({ portalOpen }: { portalOpen: boolean }) {
+  const posthog = usePostHog();
+  const [revealed, setRevealed] = useState(false);
+  const [torch, setTorch] = useState(54);
+  const scene = { revealed, torch, portalOpen };
+
+  function toggleWarden() {
+    if (!revealed) posthog.capture(ANALYTICS_EVENTS.LandingShowcaseChanged, { view: "warden" });
+    setRevealed(!revealed);
+  }
+
+  return (
+    <section className="table-wrap table-views" id="how-it-works" aria-labelledby="views-title">
+      <div className="views-intro">
+        <div>
+          <p className="table-kicker"><Tv size={18} aria-hidden="true" /> One map, two screens</p>
+          <h2 className="table-title" id="views-title">They see what <em>you reveal.</em></h2>
         </div>
-        <figcaption className="mt-[17px] flex items-start justify-between gap-6 text-xs/[1.5] leading-[1.6] text-(--lp-muted) max-[1000px]:flex-col max-[1000px]:gap-1">
-          <p aria-live="polite" className="min-h-[39px] max-w-[620px] max-[1000px]:min-h-0">{views[view].caption}</p>
-          <span className="shrink-0 pt-0.5 text-[10px]">
-            Example screenshots · Adapted map ·{" "}
-            <a
-              href="https://dysonlogos.blog/2016/07/18/release-the-kraken-the-temple-complex-ruins/"
-              target="_blank"
-              rel="noreferrer"
-              className="underline underline-offset-3"
-            >
-              Cartography by Dyson Logos
-            </a>
-          </span>
-        </figcaption>
-      </figure>
+        <p className="table-description">
+          Move Player View onto your TV. The party sees the torchlight. You decide when they meet the warden.
+        </p>
+      </div>
+      <div className="table-screens" data-revealed={revealed}>
+        <figure>
+          <figcaption>
+            <Laptop size={19} aria-hidden="true" /> DM view
+            <span className="warden-state" role="status">
+              {revealed ? <Eye size={15} /> : <EyeOff size={15} />}
+              {revealed ? "Warden visible" : "Warden hidden"}
+            </span>
+          </figcaption>
+          <div className="table-display"><Screen dm {...scene} /></div>
+        </figure>
+        <div className="table-reveal">
+          <label>
+            <Flame aria-hidden="true" size={18} /> Move the torch
+            <LightSlider min={36} max={64} step={0.25} value={torch}
+              aria-valuetext={Math.round((torch - 36) / 28 * 100) + "% across the bridge"}
+              onChange={setTorch} />
+          </label>
+          <button type="button" className="table-button" aria-controls="table-player" onClick={toggleWarden}>
+            {revealed ? <EyeOff size={18} /> : <Eye size={18} />}
+            {revealed ? "Hide the warden" : "Reveal the warden"}
+          </button>
+        </div>
+        <figure id="table-player">
+          <figcaption>
+            <Tv size={19} aria-hidden="true" /> Player View
+            <PlayerWindow source="bridge">
+              <div style={{ width: "min(100vw, 177.77dvh)" }}><Screen projected {...scene} /></div>
+            </PlayerWindow>
+          </figcaption>
+          <div className="table-display"><Screen {...scene} /></div>
+        </figure>
+      </div>
+      <p className="table-note" role="status">
+        <span>Lighting VTT screenshots with a live torch and warden.</span>
+        <span>Move the window to your TV. Double-click the map for full screen.</span>
+      </p>
     </section>
   );
 }

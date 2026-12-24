@@ -1,63 +1,9 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import type { ReactNode } from "react";
+import { createTestContainer, reactProps, FakeNode } from "./reactDom";
 
-// Separate process: the real page runs in React against a minimal document and a controllable catalog query.
-class FakeNode {
-  nodeType = 1;
-  namespaceURI = "http://www.w3.org/1999/xhtml";
-  style = { setProperty() {} };
-  childNodes: FakeNode[] = [];
-  parentNode: FakeNode | null = null;
-  attributes: Record<string, string> = {};
-  data = "";
-  constructor(public nodeName: string, public ownerDocument: unknown) {}
-  get tagName() { return this.nodeName; }
-  get firstChild() { return this.childNodes[0] ?? null; }
-  get textContent(): string { return this.nodeType === 3 ? this.data : this.childNodes.map((child) => child.textContent).join(""); }
-  set textContent(text: string) {
-    this.childNodes = [];
-    if (text) this.appendChild(createText(text));
-  }
-  get nodeValue() { return this.data; }
-  set nodeValue(text: string) { this.data = text; }
-  setAttribute(name: string, value: unknown) { this.attributes[name] = String(value); }
-  removeAttribute(name: string) { delete this.attributes[name]; }
-  addEventListener() {}
-  removeEventListener() {}
-  appendChild(child: FakeNode) { return this.insertBefore(child, null); }
-  insertBefore(child: FakeNode, before: FakeNode | null) {
-    child.parentNode?.removeChild(child);
-    this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, child);
-    child.parentNode = this;
-    return child;
-  }
-  removeChild(child: FakeNode) {
-    this.childNodes.splice(this.childNodes.indexOf(child), 1);
-    child.parentNode = null;
-    return child;
-  }
-  *all(): Generator<FakeNode> {
-    yield this;
-    for (const child of this.childNodes) yield* child.all();
-  }
-}
-const document: Record<string, unknown> = {
-  nodeType: 9, activeElement: null, addEventListener() {}, removeEventListener() {},
-  createElement: (name: string) => new FakeNode(name.toUpperCase(), document),
-  createElementNS: (_namespace: string, name: string) => new FakeNode(name, document),
-  createTextNode: (text: string) => createText(text),
-};
-function createText(text: string) {
-  const node = new FakeNode("#text", document);
-  node.nodeType = 3;
-  node.data = text;
-  return node;
-}
-Object.assign(globalThis, {
-  document, IS_REACT_ACT_ENVIRONMENT: true,
-  window: Object.assign(globalThis, { document, HTMLIFrameElement: class {}, location: new URL("https://test.invalid/effects") }),
-});
+const container = createTestContainer("/effects");
 
 type Outcome = "loading" | "error" | number;
 /** What the catalog query does for each set of filters. */
@@ -109,7 +55,6 @@ function Navigator() {
   useEffect(() => { navigate = go; });
   return null;
 }
-const container = new FakeNode("DIV", document);
 const find = (matches: (node: FakeNode) => boolean) => [...container.all()].find(matches);
 const count = () => find((node) => node.attributes.id === "effect-result-count")!.childNodes[0].textContent;
 const liveRegion = () => find((node) => node.attributes["aria-live"] === "polite")!;
@@ -132,7 +77,7 @@ const go = (search: string) => step(() => { void navigate(`/effects${search}`); 
 const settleTo = (next: typeof outcome) => step(() => { outcome = next; refresh(); });
 const retry = () => {
   const button = [...alert()!.all()].find((node) => node.nodeName === "BUTTON")!;
-  const props = Object.entries(button).find(([key]) => key.startsWith("__reactProps$"))![1] as { onClick: () => void };
+  const props = reactProps<{ onClick: () => void }>(button);
   return step(() => props.onClick());
 };
 async function open(first: typeof outcome, search = "") {

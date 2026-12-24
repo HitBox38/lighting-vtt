@@ -6,15 +6,15 @@ import { Button } from "@/components/ui/button";
 import { useCookieConsentStore } from "@/stores/cookieConsentStore";
 
 /** Shared by the first-visit banner and the settings dialog. */
-export function CookiePreferences({ onComplete }: { onComplete: () => void }) {
+export function CookiePreferences({ onComplete, compact = false }: { onComplete: () => void; compact?: boolean }) {
   const consent = useCookieConsentStore((state) => state.consent);
   const setConsent = useCookieConsentStore((state) => state.setConsent);
   return (
     <>
       <p className="text-sm leading-relaxed text-muted-foreground">
-        We use essential cookies for sign-in and security through Clerk. With your permission,
+        {compact ? "Clerk uses essential cookies for sign-in. Allow PostHog analytics and session recording?" : <>We use essential cookies for sign-in and security through Clerk. With your permission,
         PostHog also uses cookies and browser storage to help us understand how you use Lighting VTT
-        and improve the experience.
+        and improve the experience.</>}
       </p>
       <details className="mt-3 text-sm">
         <summary className="w-fit cursor-pointer rounded-sm text-foreground underline decoration-border underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">What we collect</summary>
@@ -33,7 +33,7 @@ export function CookiePreferences({ onComplete }: { onComplete: () => void }) {
         <Button variant="outline" onClick={() => { setConsent("rejected"); onComplete(); }}>Reject analytics</Button>
         <Button variant="outline" onClick={() => { setConsent("accepted"); onComplete(); }}>Accept analytics</Button>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">Your table, your choice. Essential cookies stay on.</p>
+      {!compact && <p className="mt-3 text-xs text-muted-foreground">Your table, your choice. Essential cookies stay on.</p>}
     </>
   );
 }
@@ -59,7 +59,8 @@ export function CookieSettingsDialog() {
 export function CookieConsent() {
   const consent = useCookieConsentStore((state) => state.consent);
   const { pathname } = useLocation();
-  if (consent !== null) return null;
+  // The landing page places the same choices in flow, directly below its playable map.
+  if (consent !== null || pathname === "/") return null;
 
   return (
     <section

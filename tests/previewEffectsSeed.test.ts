@@ -10,7 +10,8 @@ const archive = resolve(import.meta.dir, "../convex/seed/effects-library.zip");
 function runSeeder(overrides: Record<string, string> = {}) {
   const directory = mkdtempSync(join(tmpdir(), "preview-seed-test-"));
   const trace = join(directory, "commands.jsonl");
-  writeFileSync(join(directory, "bunx"), `#!${process.execPath}
+  const windows = process.platform === "win32";
+  writeFileSync(join(directory, windows ? "bunx.mjs" : "bunx"), `#!${process.execPath}
 import { appendFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(process.env.SEED_TEST_TRACE, JSON.stringify(args) + "\\n");
@@ -22,11 +23,19 @@ if (args[2] === "data") {
 }
 `, { mode: 0o755 });
   try {
+    if (windows) {
+      // Windows ignores shebangs. Keep the fake bunx isolated and use the built-in
+      // archive tool for the seeder's unzip -q src -d dir and zip -qr dest . calls.
+      const tar = join(process.env.SystemRoot!, "System32", "tar.exe");
+      writeFileSync(join(directory, "bunx.cmd"), `@"${process.execPath}" "%~dp0bunx.mjs" %*\r\n`);
+      writeFileSync(join(directory, "unzip.cmd"), `@"${tar}" -xf "%~2" -C "%~4"\r\n`);
+      writeFileSync(join(directory, "zip.cmd"), `@"${tar}" -acf "%~2" .\r\n`);
+    }
     const result = spawnSync(process.execPath, [script], {
       cwd: directory,
       encoding: "utf8",
       env: {
-        PATH: `${directory}:/usr/bin:/bin`,
+        PATH: windows ? directory : `${directory}:/usr/bin:/bin`,
         VERCEL_ENV: "preview",
         VERCEL_GIT_COMMIT_REF: "pre-prod",
         CONVEX_EFFECTS_SEED_ZIP: archive,
