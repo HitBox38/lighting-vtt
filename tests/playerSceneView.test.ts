@@ -210,5 +210,9 @@ test("hover follows tokens that leave and stay in a synced scene", () => {
   expect(useTokenStore.getState().hoveredTokenId).toBe("a");
   store.applySyncedTokens([], [token("b")]);
   expect(useTokenStore.getState().hoveredTokenId).toBeNull();
+  // Another scene or view starts without a hover, even when it holds the same token.
+  store.setHoveredTokenId("b");
+  store.loadSceneTokens([], [token("b")]);
+  expect(useTokenStore.getState().hoveredTokenId).toBeNull();
   store.loadSceneTokens([], []);
 });

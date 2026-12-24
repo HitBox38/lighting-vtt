@@ -354,16 +354,14 @@ export const moveToken = mutation({
       throw new Error("It is not your turn to move tokens");
     }
 
-    if (!player.tokenInstanceIds.includes(args.tokenId)) {
+    // Players do not see hidden tokens, so those answer exactly like unassigned ones.
+    const movable = scene.tokens?.find((token) => token.id === args.tokenId && !token.hidden);
+    if (!movable || !player.tokenInstanceIds.includes(args.tokenId)) {
       throw new Error("You are not assigned to this token");
     }
 
     const tokens = scene.tokens ?? [];
-    const tokenIndex = tokens.findIndex((t) => t.id === args.tokenId);
-    if (tokenIndex === -1) throw new Error("Token not found");
-
-    const nextTokens = [...tokens];
-    nextTokens[tokenIndex] = { ...nextTokens[tokenIndex], x: args.x, y: args.y };
+    const nextTokens = tokens.map((token) => token === movable ? { ...token, x: args.x, y: args.y } : token);
 
     await ctx.db.patch(args.sceneId, {
       tokens: nextTokens,

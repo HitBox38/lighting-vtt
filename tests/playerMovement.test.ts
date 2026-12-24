@@ -126,6 +126,34 @@ test("authenticated guests still need their turn and the requested token assignm
   expect(await scene()).toEqual(active);
 });
 
+test("a hidden token cannot be moved and answers like an unassigned one", async () => {
+  const { t, sceneId, move, guestMove, scene } = await setupGuest();
+  const signedIn = t.withIdentity({ subject: "player" });
+  const setTokens = (tokens: { id: string; templateId: string; x: number; y: number; hidden?: boolean }[]) =>
+    t.run((ctx) => ctx.db.patch(sceneId, { tokens }));
+  const token = { id: "token", templateId: "template", x: 0, y: 0 };
+  const failure = async (run: Promise<unknown>) => {
+    try { await run; } catch (error) { return (error as Error).message; }
+    throw new Error("Expected a rejection");
+  };
+  for (const [caller, args] of [[signedIn, move], [t, guestMove]] as const) {
+    await setTokens([token]);
+    await caller.mutation(api.players.moveToken, args);
+    const unassigned = await failure(caller.mutation(api.players.moveToken, { ...args, tokenId: "other-token" }));
+    expect(unassigned).toContain("not assigned");
+    // Hidden after the player saw it, then deleted while still assigned.
+    for (const tokens of [[{ ...token, hidden: true }], []]) {
+      await setTokens(tokens);
+      const before = await scene();
+      expect(await failure(caller.mutation(api.players.moveToken, args))).toBe(unassigned);
+      expect(await scene()).toEqual(before);
+    }
+    await setTokens([{ ...token, hidden: false }]);
+    await caller.mutation(api.players.moveToken, args);
+    expect((await scene())?.tokens?.[0]).toMatchObject({ x: 20, y: 30 });
+  }
+});
+
 test("new anonymous joins require a well-formed credential before any write", async () => {
   const { t, sceneId, scene } = await setup();
   const before = await scene();
