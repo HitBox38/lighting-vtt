@@ -1,4 +1,4 @@
-import { canReadScene, creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
+import { canReadScene } from "./lib/sceneAuth";
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import {
@@ -10,6 +10,7 @@ import {
   tokenTemplateValidator,
   tokenInstanceValidator,
 } from "./schema";
+import { creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
 import { limitSceneWrite } from "./lib/spamProtection";
