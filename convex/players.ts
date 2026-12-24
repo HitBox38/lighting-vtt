@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
+import { isValidTokenPosition } from "../shared/index";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken } from "./lib/playerAuth";
 import { isGuestPlayerToken } from "../shared/playerSession";
@@ -339,6 +340,10 @@ export const moveToken = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    // v.number() also accepts NaN and infinities, which clients cannot draw.
+    if (!isValidTokenPosition(args)) {
+      throw new ConvexError("Invalid token position. Move the token closer to the map and try again.");
+    }
     const scene = await ctx.db.get(args.sceneId);
     if (!scene) throw new Error("Scene not found");
 

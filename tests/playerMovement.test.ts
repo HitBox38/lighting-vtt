@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
+import { MAX_TOKEN_COORDINATE } from "../shared/index";
 
 const modules = {
   "../convex/_generated/server.ts": () => import("../convex/_generated/server"),
@@ -38,6 +39,37 @@ test("the authenticated player can move their assigned token during their turn",
   const { t, move, scene } = await setup();
   await t.withIdentity({ subject: "player" }).mutation(api.players.moveToken, move);
   expect((await scene())?.tokens?.[0]).toMatchObject({ x: 20, y: 30 });
+});
+
+test("token moves accept any finite position on or around the map", async () => {
+  const { t, move, scene } = await setup();
+  const player = t.withIdentity({ subject: "player" });
+  for (const position of [{ x: -250.5, y: -40 }, { x: 0, y: 0 }, { x: MAX_TOKEN_COORDINATE, y: -MAX_TOKEN_COORDINATE }]) {
+    await player.mutation(api.players.moveToken, { ...move, ...position });
+    expect((await scene())?.tokens?.[0]).toMatchObject(position);
+  }
+});
+
+test("token moves reject non-finite and out-of-range positions without writing", async () => {
+  const { t, move, scene } = await setup();
+  const player = t.withIdentity({ subject: "player" });
+  const before = await scene();
+  for (const value of [NaN, Infinity, -Infinity, MAX_TOKEN_COORDINATE + 1, -MAX_TOKEN_COORDINATE - 1, Number.MAX_VALUE]) {
+    for (const axis of ["x", "y"]) {
+      await expect(player.mutation(api.players.moveToken, { ...move, [axis]: value })).rejects.toThrow("Invalid token position");
+      expect(await scene()).toEqual(before);
+    }
+  }
+});
+
+test("saving a scene stores usable token positions and leaves valid ones alone", async () => {
+  const { t, sceneId, scene } = await setup();
+  const dm = t.withIdentity({ subject: "dm" });
+  const valid = [{ x: -250.5, y: 40 }, { x: MAX_TOKEN_COORDINATE, y: -MAX_TOKEN_COORDINATE }];
+  const unusable = [NaN, Infinity, -Infinity, MAX_TOKEN_COORDINATE + 1].flatMap((value) => [{ x: value, y: 5 }, { x: 5, y: value }]);
+  const tokens = [...valid, ...unusable].map((position, index) => ({ id: `token-${index}`, templateId: "template", ...position, hidden: true }));
+  await dm.mutation(api.scenes.update, { id: sceneId, creatorId: "dm", lights: [], mirrors: [], tokenTemplates: [], tokens });
+  expect((await scene())?.tokens).toEqual(tokens.map((token, index) => index < valid.length ? token : { ...token, x: 100, y: 100 }));
 });
 
 test("legacy guest entries without a private session cannot be reclaimed using their public ID", async () => {

@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import { tokenInstanceSchema, tokenTemplateSchema } from "@shared/index";
+import {
+  isValidTokenPosition,
+  repairTokenPositions,
+  tokenInstanceSchema,
+  tokenTemplateSchema,
+} from "@shared/index";
 
 import { cloneSerializable } from "@/lib/clone";
 import { buildTokenInstance, buildTokenTemplate, rollD20 } from "@/stores/tokenStore/helpers";
@@ -41,7 +46,7 @@ export const useTokenStore = create<TokenStoreState>()(
         };
       }),
     addTokenInstance: (templateId, x, y) => {
-      if (!get().tokenTemplates.some((template) => template.id === templateId)) {
+      if (!isValidTokenPosition({ x, y }) || !get().tokenTemplates.some((template) => template.id === templateId)) {
         return "";
       }
       const token = buildTokenInstance(templateId, x, y);
@@ -55,8 +60,13 @@ export const useTokenStore = create<TokenStoreState>()(
         if (index === -1 || !current) {
           return state;
         }
+        const next = { ...current, ...partial };
+        // Drags and live updates keep the last good position.
+        if (!isValidTokenPosition(next)) {
+          return state;
+        }
         const tokens = state.tokens.slice();
-        tokens[index] = tokenInstanceSchema.parse({ ...current, ...partial });
+        tokens[index] = tokenInstanceSchema.parse(next);
         return { tokens };
       }),
     removeTokenInstance: (id) =>
@@ -94,7 +104,7 @@ export const useTokenStore = create<TokenStoreState>()(
     loadSceneTokens: (tokenTemplates, tokens) => {
       set({
         tokenTemplates: cloneSerializable(tokenTemplates),
-        tokens: cloneSerializable(tokens),
+        tokens: cloneSerializable(repairTokenPositions(tokens)),
         placementTemplateId: null,
       });
     },
