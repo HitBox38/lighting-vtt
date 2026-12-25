@@ -24,7 +24,7 @@ export function InitiativeSidebar({ isGM, mobilePlayer = false }: Props) {
   } = useInitiativeList(isGM);
 
   const list = (
-    <SidebarContent className="gap-0.5">
+    <SidebarContent className={mobilePlayer ? "gap-0.5 px-2" : "gap-0.5 px-1"}>
         {sortedTokens.length === 0 ? (
           <p className="text-muted-foreground px-2 py-4 text-center text-xs">No tokens on the map</p>
         ) : (

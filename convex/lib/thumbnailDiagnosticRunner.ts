@@ -63,6 +63,7 @@ try {
     process.stdout.write(JSON.stringify({ downloaded: !cached, durationMs: performance.now() - started }));
   } else {
     const { init, effect, target } = await import(pathToFileURL(input.vgpu).href);
+    const { prepareShader } = await import(pathToFileURL(input.prepare).href);
     const gpu = await init({ adapter: "software" });
     try {
       if (input.mode === "deviceLoss") {
@@ -77,13 +78,13 @@ try {
       }
       const color = target(gpu, { size: [640, 360], format: "rgba8unorm" });
       if (input.mode === "effect") {
-        await renderSavedShader(gpu, color, input.snapshot, effect);
+        await renderSavedShader(gpu, color, input.snapshot, (source) => effect(gpu, prepareShader(source, "background.wgsl")));
       } else {
-        const shader = effect(gpu, "@fragment fn mainFragment() -> @location(0) vec4<f32> { return vec4<f32>(0.2, 0.4, 0.8, 1.0); }");
+        const shader = effect(gpu, prepareShader("@fragment fn mainFragment() -> @location(0) vec4<f32> { return vec4<f32>(0.2, 0.4, 0.8, 1.0); }", "solid.wgsl"));
         await shader.compile(color);
         shader.draw(color);
       }
-      const pixels = await color.read();
+      const pixels = await color.color.read({ mipLevel: 0, region: "all" });
       const { PNG } = await import(pathToFileURL(input.pngjs).href);
       const png = new PNG({ width: 640, height: 360 });
       png.data.set(pixels);
@@ -112,7 +113,7 @@ async function renderSavedShader(gpu, color, snapshot, makeEffect) {
   const spec = snapshot.spec;
   const bg = spec.background.map((x) => x / 255);
   const grid = spec.grid.map((x, i) => (x * spec.gridAlpha + spec.background[i] * (1 - spec.gridAlpha)) / 255);
-  const background = makeEffect(gpu, "@fragment fn bg(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> { let line = (u32(p.x) > 0u && u32(p.x) % " + spec.gridStep + "u == 0u) || (u32(p.y) > 0u && u32(p.y) % " + spec.gridStep + "u == 0u); return select(vec4<f32>(" + bg.join(",") + ",1.0), vec4<f32>(" + grid.join(",") + ",1.0), line); }");
+  const background = makeEffect("@fragment fn bg(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> { let line = (u32(p.x) > 0u && u32(p.x) % " + spec.gridStep + "u == 0u) || (u32(p.y) > 0u && u32(p.y) % " + spec.gridStep + "u == 0u); return select(vec4<f32>(" + bg.join(",") + ",1.0), vec4<f32>(" + grid.join(",") + ",1.0), line); }");
   await background.compile(color);
   background.draw(color);
   device.pushErrorScope("validation");
