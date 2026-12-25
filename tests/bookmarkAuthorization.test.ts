@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
+import { getBookmarkPresence, listPlayerBookmarks } from "../convex/players";
 
 const modules = {
   "../convex/_generated/server.ts": () => import("../convex/_generated/server"),
@@ -58,4 +59,38 @@ test("owner deletion is idempotent and leaves other accounts untouched", async (
   expect(await t.run((ctx) => ctx.db.get(bookmarkId))).toBeNull();
   expect(await t.run((ctx) => ctx.db.get(otherBookmarkId))).not.toBeNull();
   await expect(t.mutation(api.players.removeBookmark, { bookmarkId })).rejects.toThrow("Not authenticated");
+});
+
+test("the split bookmark and presence queries keep the same owner check and rows", async () => {
+  const { t, owner, other, sceneId } = await setup();
+  for (const query of [api.players.listPlayerBookmarks, api.players.getBookmarkPresence]) {
+    await expect(t.query(query, { clerkUserId: "bookmark-owner" })).rejects.toThrow("Not authenticated");
+    await expect(other.query(query, { clerkUserId: "bookmark-owner" })).rejects.toThrow("Unauthorized");
+  }
+  const mine = { clerkUserId: "bookmark-owner" };
+  const combined = await owner.query(api.players.getPlayerBookmarks, mine);
+  expect(await owner.query(api.players.listPlayerBookmarks, mine)).toEqual(combined.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "dmOnline"))));
+  expect(await owner.query(api.players.getBookmarkPresence, mine)).toEqual([]);
+  await t.run((ctx) => ctx.db.insert("dmPresence", { sceneId, creatorId: "gm", lastSeen: 5 }));
+  expect(await owner.query(api.players.getBookmarkPresence, mine)).toEqual([{ sceneId, lastSeen: 5 }]);
+  await t.run((ctx) => ctx.db.delete(sceneId));
+  expect(await owner.query(api.players.listPlayerBookmarks, mine)).toEqual([]);
+});
+
+test("a heartbeat makes presence reread, but no scene", async () => {
+  const { t, sceneId } = await setup();
+  await t.run((ctx) => ctx.db.insert("dmPresence", { sceneId, creatorId: "gm", lastSeen: 5 }));
+  /** Tables one query reads. Convex reruns a query when a row it read changes. */
+  const tablesRead = (query: unknown) => t.run(async (ctx) => {
+    const tables = new Set<string>();
+    const db = {
+      query: (table: Parameters<typeof ctx.db.query>[0]) => { tables.add(table); return ctx.db.query(table); },
+      get: (id: typeof sceneId) => { tables.add("scenes"); return ctx.db.get(id); },
+    };
+    const auth = { getUserIdentity: async () => ({ subject: "bookmark-owner" }) };
+    await (query as { _handler: (ctx: unknown, args: unknown) => Promise<unknown> })._handler({ db, auth }, { clerkUserId: "bookmark-owner" });
+    return [...tables].sort();
+  });
+  expect(await tablesRead(getBookmarkPresence)).toEqual(["dmPresence", "playerSceneBookmarks"]);
+  expect(await tablesRead(listPlayerBookmarks)).toEqual(["playerSceneBookmarks", "scenes"]);
 });

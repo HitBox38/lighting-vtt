@@ -3,6 +3,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import { Separator } from "@/components/ui/separator";
 import { PlayerBookmarkCard } from "@/pages/LibraryPage/components/PlayerBookmarkCard";
+import { useOnlineScenes } from "@/pages/LibraryPage/hooks/useOnlineScenes";
 
 interface PlayerScenesSectionProps {
   clerkUserId: string;
@@ -10,7 +11,8 @@ interface PlayerScenesSectionProps {
 
 export function PlayerScenesSection({ clerkUserId }: PlayerScenesSectionProps) {
   const { isAuthenticated } = useConvexAuth();
-  const bookmarks = useQuery(api.players.getPlayerBookmarks, isAuthenticated ? { clerkUserId } : "skip");
+  const bookmarks = useQuery(api.players.listPlayerBookmarks, isAuthenticated ? { clerkUserId } : "skip");
+  const onlineScenes = useOnlineScenes(isAuthenticated ? clerkUserId : null);
   const removeBookmark = useMutation(api.players.removeBookmark);
 
   if (!bookmarks || bookmarks.length === 0) {
@@ -37,7 +39,7 @@ export function PlayerScenesSection({ clerkUserId }: PlayerScenesSectionProps) {
               sceneName={bookmark.sceneName}
               characterName={bookmark.characterName}
               playerName={bookmark.playerName}
-              dmOnline={bookmark.dmOnline}
+              dmOnline={onlineScenes.has(bookmark.sceneId)}
               savedAt={bookmark.savedAt}
               onRemove={() => void removeBookmark({ bookmarkId: bookmark._id })}
             />

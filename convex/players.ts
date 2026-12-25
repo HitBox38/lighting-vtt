@@ -478,53 +478,74 @@ export const moveToken = mutation({
   },
 });
 
-/** Get all scene bookmarks for a logged-in player. */
+const bookmarkFields = {
+  _id: v.id("playerSceneBookmarks"),
+  clerkUserId: v.string(),
+  sceneId: v.id("scenes"),
+  playerId: v.string(),
+  playerName: v.string(),
+  characterName: v.string(),
+  savedAt: v.number(),
+  sceneName: v.string(),
+};
+
+async function readOwnBookmarks(ctx: QueryCtx, clerkUserId: string) {
+  const userId = await getCurrentUserId(ctx);
+  if (clerkUserId !== userId) {
+    throw new Error("Unauthorized: bookmarks belong to another account");
+  }
+  return await ctx.db
+    .query("playerSceneBookmarks")
+    .withIndex("by_clerkUserId", (q) => q.eq("clerkUserId", userId))
+    .collect();
+}
+
+async function withScene(ctx: QueryCtx, bookmark: Doc<"playerSceneBookmarks">) {
+  const scene = await ctx.db.get(bookmark.sceneId);
+  if (!scene) return null;
+  const { _id, clerkUserId, sceneId, playerId, playerName, characterName, savedAt } = bookmark;
+  return { scene, row: { _id, clerkUserId, sceneId, playerId, playerName, characterName, savedAt, sceneName: scene.name } };
+}
+
+/** Scene bookmarks for a logged-in player. Presence is separate, so heartbeats do not reread every scene. */
+export const listPlayerBookmarks = query({
+  args: { clerkUserId: v.string() },
+  returns: v.array(v.object(bookmarkFields)),
+  handler: async (ctx, args) => {
+    const rows = [];
+    for (const bookmark of await readOwnBookmarks(ctx, args.clerkUserId)) {
+      const found = await withScene(ctx, bookmark);
+      if (found) rows.push(found.row);
+    }
+    return rows;
+  },
+});
+
+/** When each bookmarked scene's DM was last seen. Scenes without a presence row are left out: nobody has them open. */
+export const getBookmarkPresence = query({
+  args: { clerkUserId: v.string() },
+  returns: v.array(v.object({ sceneId: v.id("scenes"), lastSeen: v.number() })),
+  handler: async (ctx, args) => {
+    const rows = [];
+    for (const sceneId of new Set((await readOwnBookmarks(ctx, args.clerkUserId)).map((bookmark) => bookmark.sceneId))) {
+      const presence = await findDmPresence(ctx, sceneId);
+      if (presence) rows.push({ sceneId, lastSeen: presence.lastSeen });
+    }
+    return rows;
+  },
+});
+
+/** For pages opened before `listPlayerBookmarks` existed. Rereads every scene on each DM heartbeat. */
 export const getPlayerBookmarks = query({
   args: { clerkUserId: v.string() },
-  returns: v.array(
-    v.object({
-      _id: v.id("playerSceneBookmarks"),
-      clerkUserId: v.string(),
-      sceneId: v.id("scenes"),
-      playerId: v.string(),
-      playerName: v.string(),
-      characterName: v.string(),
-      savedAt: v.number(),
-      sceneName: v.string(),
-      dmOnline: v.boolean(),
-    }),
-  ),
+  returns: v.array(v.object({ ...bookmarkFields, dmOnline: v.boolean() })),
   handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    if (args.clerkUserId !== userId) {
-      throw new Error("Unauthorized: bookmarks belong to another account");
+    const rows = [];
+    for (const bookmark of await readOwnBookmarks(ctx, args.clerkUserId)) {
+      const found = await withScene(ctx, bookmark);
+      if (found) rows.push({ ...found.row, dmOnline: await isDmOnline(ctx, found.scene) });
     }
-    const bookmarks = await ctx.db
-      .query("playerSceneBookmarks")
-      .withIndex("by_clerkUserId", (q) => q.eq("clerkUserId", userId))
-      .collect();
-
-    const results = [];
-    for (const bookmark of bookmarks) {
-      const scene = await ctx.db.get(bookmark.sceneId);
-      if (!scene) continue;
-
-      const dmOnline = await isDmOnline(ctx, scene);
-
-      results.push({
-        _id: bookmark._id,
-        clerkUserId: bookmark.clerkUserId,
-        sceneId: bookmark.sceneId,
-        playerId: bookmark.playerId,
-        playerName: bookmark.playerName,
-        characterName: bookmark.characterName,
-        savedAt: bookmark.savedAt,
-        sceneName: scene.name,
-        dmOnline,
-      });
-    }
-
-    return results;
+    return rows;
   },
 });
 
