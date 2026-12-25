@@ -33,6 +33,7 @@ export class FakeNode {
     child.parentNode = null;
     return child;
   }
+  remove() { this.parentNode?.removeChild(this); }
   *all(): Generator<FakeNode> {
     yield this;
     for (const child of this.childNodes) yield* child.all();
