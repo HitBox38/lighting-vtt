@@ -14,6 +14,7 @@ const app = {
   renderer: { type: RendererType.WEBGPU, width: 800, height: 600, gpu: { device: { lost: new Promise(() => {}) } } },
 };
 let requests = 0;
+let animatedRequests = 0;
 let tick = () => {};
 const shader = (effectId: string, color: string) => ({
   effectId, version: 1, kind: "shader", name: effectId, blend: "normal", params: [],
@@ -27,7 +28,7 @@ mock.module("@pixi/react", () => ({
 mock.module("convex/react", () => ({ useConvexAuth: () => ({ isLoading: false }), useQuery: () => versions }));
 mock.module("sonner", () => ({ toast: { error() {}, warning() {} } }));
 mock.module("../../src/lib/convex", () => ({ convexClient: {} }));
-mock.module("../../src/lib/renderOnChange", () => ({ requestFrame: () => { requests++; } }));
+mock.module("../../src/lib/renderOnChange", () => ({ requestFrame: () => { requests++; }, requestAnimatedFrame: () => { animatedRequests++; } }));
 
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -59,12 +60,13 @@ const show = async (...effects: EffectInstance[]) => {
   await act(async () => useLightStore.setState({ effects }));
   return requests;
 };
-/** Draws the change like Pixi would, then counts the frames asked for in the next five ticks. */
+/** Draws the change like Pixi would, then counts the ticks that asked for an animation frame in the next five. */
 const frames = () => {
   updateRenderGroupTransforms(stage.renderGroup, true);
-  requests = 0;
+  requests = animatedRequests = 0;
   for (let i = 0; i < 5; i++) tick();
-  return requests;
+  assert.equal(requests, 0, "a moving effect only asks for frames at the limited rate");
+  return animatedRequests;
 };
 
 const root = createRoot(page as unknown as Element);

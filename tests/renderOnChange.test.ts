@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { Container, Graphics, Ticker, UPDATE_PRIORITY, updateRenderGroupTransforms, type Application, type RenderGroup } from "pixi.js";
-import { AWAKE_MS, renderOnChange, requestFrame, SAFETY_DRAW_MS, setPaused, SOFTWARE_SAFETY_CHECKS } from "../src/lib/renderOnChange";
+import { AWAKE_MS, renderOnChange, requestAnimatedFrame, requestFrame, SAFETY_DRAW_MS, setPaused, SOFTWARE_SAFETY_CHECKS } from "../src/lib/renderOnChange";
 
 let now = 0;
 let clock: ReturnType<typeof spyOn<typeof performance, "now">>;
@@ -40,11 +40,11 @@ function wait(ms: number) {
   jest.advanceTimersByTime(ms);
 }
 
-/** Runs `count` display refreshes at 60 Hz and returns how many of them the page asked for. */
-function refresh(count: number) {
+/** Runs `count` display refreshes, `ms` apart, and returns how many of them the page asked for. */
+function refresh(count: number, ms = 1000 / 60) {
   let asked = 0;
   for (let i = 0; i < count; i++) {
-    now += 1000 / 60;
+    now += ms;
     // Every callback in a frame gets the same time, however long the earlier ones took.
     const frame = now;
     const callbacks = [...queued.values()];
@@ -86,10 +86,10 @@ function setup(graphicsCard = "ANGLE (NVIDIA GeForce RTX 2080 Ti)") {
   ticker.start();
   const pixi = app as unknown as Application;
   renderOnChange(pixi);
-  /** Draws made over `count` display refreshes at 60 Hz. */
-  const frames = (count: number) => {
+  /** Draws made over `count` display refreshes, `ms` apart. */
+  const frames = (count: number, ms?: number) => {
     const before = app.draws;
-    refresh(count);
+    refresh(count, ms);
     return app.draws - before;
   };
   frames(1);
@@ -292,6 +292,68 @@ test("a listener that animates the stage or a shader draws every frame", () => {
   expect(frames(30)).toBe(30);
   ticker.remove(shader);
   expect(frames(10)).toBe(0);
+});
+
+/** A canvas with an effect that moves by itself, on a screen with this refresh rate that has been running for a while. */
+function setupEffect(hz: number) {
+  const canvas = setup();
+  canvas.ticker.add(() => requestAnimatedFrame(canvas.pixi));
+  canvas.frames(40, 1000 / hz);
+  /** Which of the next `count` refreshes were drawn, such as "x..x..". */
+  const pattern = (count: number, ms = 1000 / hz) => Array.from({ length: count }, () => (canvas.frames(1, ms) ? "x" : ".")).join("");
+  return { ...canvas, pattern };
+}
+
+test.each([
+  [50, 1], [59.94, 1], [60, 1], [75, 1], [100, 1], [119.88, 2], [120, 2], [144, 2], [165, 2], [175, 2], [239.76, 4], [240, 4], [360, 6],
+])("on a %p Hz screen an effect alone is drawn on every refresh number %p", (hz, every) => {
+  const { pattern } = setupEffect(hz);
+  expect(pattern(60)).toContain(("x" + ".".repeat(every - 1)).repeat(60 / every - 1));
+});
+
+test("anything else that changes is drawn on every refresh, also next to an effect", () => {
+  const { pixi, map, ticker, pattern } = setupEffect(240);
+  const pan = () => { map.x += 1; };
+  ticker.add(pan);
+  expect(pattern(40)).toBe("x".repeat(40));
+  ticker.remove(pan);
+  // The effect goes on in its own rhythm, counted from the last drawn frame.
+  expect(pattern(8)).toBe("...x...x");
+  requestFrame(pixi);
+  expect(pattern(8)).toBe("x...x...");
+});
+
+test("an effect never waits longer after the refresh rate changes, and soon follows the new one", () => {
+  const { pattern } = setupEffect(240);
+  expect(pattern(60, 1000 / 60)).toBe("x".repeat(60));
+  pattern(20, 1000 / 144);
+  expect(pattern(20, 1000 / 144)).toMatch(/^(x\.){10}$|^(\.x){10}$/);
+});
+
+test("a device that misses refreshes does not skip any more of them", () => {
+  const { app, pattern } = setupEffect(120);
+  // Each drawn frame takes 20 ms, so the next refresh it can use comes after 25 ms; an undrawn one costs nothing.
+  let frames = "";
+  for (let i = 0; i < 60; i++) frames += pattern(1, frames.endsWith("x") ? 25 : 1000 / 120);
+  expect(frames.slice(1)).toBe("x".repeat(59));
+  expect(app.draws).toBeGreaterThan(60);
+});
+
+test("frame times in whole milliseconds, as in Safari and Firefox, do not change the rhythm", () => {
+  const { pattern } = setupEffect(175);
+  const at = (i: number) => Math.floor((i * 1000) / 175);
+  let frames = "";
+  for (let i = 1; i <= 60; i++) frames += pattern(1, at(i) - at(i - 1));
+  expect(frames.slice(20)).toBe("x.".repeat(20));
+});
+
+test("an effect wakes a sleeping canvas and keeps it awake", () => {
+  const { pixi, ticker, frames } = setup();
+  frames(SETTLE);
+  requestAnimatedFrame(pixi);
+  expect(frames(1)).toBe(1);
+  ticker.add(() => requestAnimatedFrame(pixi));
+  expect(frames(240, 1000 / 240)).toBeGreaterThanOrEqual(60);
 });
 
 test("installing twice does not draw twice", () => {
