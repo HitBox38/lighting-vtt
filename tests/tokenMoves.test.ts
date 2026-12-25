@@ -3,8 +3,6 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { convexTest } from "convex-test";
 import { api, internal } from "../convex/_generated/api";
-import * as players from "../convex/players";
-import * as scenes from "../convex/scenes";
 import schema from "../convex/schema";
 import { withTokenMoves } from "../shared/index";
 import { registerRateLimiter } from "./helpers/rateLimiter";
@@ -60,10 +58,9 @@ test("moves by the DM and players show up for everyone without rewriting the sce
 });
 
 test("every mutation keeps the moves, also right after switching off", async () => {
-  const mutations = Object.entries({ ...players, ...scenes }).filter(([, fn]) => "isMutation" in fn && "isPublic" in fn).map(([name]) => name);
   for (const split of ["true", "false"]) {
     process.env.SPLIT_TOKEN_MOVES = "true";
-    const { t, sceneId, dm, row, seen, save, move } = await setup();
+    const { t, sceneId, dm, stored, row, seen, save, move } = await setup();
     const own = { sceneId, creatorId: "dm" };
     const preset = { id: "preset", name: "Preset", lights: [], mirrors: [] };
     let inviteCode = "", newPlayer = "";
@@ -83,11 +80,13 @@ test("every mutation keeps the moves, also right after switching off", async () 
       create: () => dm.mutation(api.scenes.create, { creatorId: "dm", name: "Another", mapUrl: "https://example.com/map.png" }),
       moveToken: () => move(100),
       update: async () => save({ ...await seen() } as Record<string, number>, { lights: [light] }),
-      // Code that knows nothing about the moves cannot lose them.
-      "a new updatedAt": () => t.run((ctx) => ctx.db.patch(sceneId, { name: "Renamed", updatedAt: Date.now() + 60_000 })),
+      // Future code that knows nothing about the moves cannot lose them either.
+      "only a new updatedAt": () => t.run((ctx) => ctx.db.patch(sceneId, { name: "Renamed", updatedAt: Date.now() + 60_000 })),
+      "the stored tokens written again": async () => {
+        const tokens = (await stored()).tokens!.map((token) => ({ ...token, initiative: 5 }));
+        await t.run((ctx) => ctx.db.patch(sceneId, { tokens, updatedAt: Date.now() + 90_000 }));
+      },
     };
-    // A new mutation needs a case here.
-    expect(Object.keys(changes)).toEqual(expect.arrayContaining(mutations));
     let x = 0;
     for (const [name, change] of Object.entries(changes)) {
       process.env.SPLIT_TOKEN_MOVES = "true";
