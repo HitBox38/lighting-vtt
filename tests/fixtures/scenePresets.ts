@@ -17,7 +17,9 @@ const answer = ({ query, args }: Request) => answers[`${getFunctionName(query)}:
 mock.module("convex/react", () => ({
   useConvexAuth: () => ({ isLoading: false }),
   useQueries: (requests: Record<string, Request>) => {
-    asked = Object.fromEntries(Object.values(requests).map(({ query, args }) => [getFunctionName(query), args]));
+    // The scene is asked first in every render.
+    if ("scene" in requests) asked = {};
+    for (const { query, args } of Object.values(requests)) asked[getFunctionName(query)] = args;
     return Object.fromEntries(Object.entries(requests).map(([key, request]) => [key, answer(request)]));
   },
   useQuery: (_query: unknown, args: unknown) => args === "skip" ? undefined : answers.whole,
@@ -76,6 +78,18 @@ assert.equal(shown(), "a:one", "the DM's page has them after going back from the
 await render("id=b&playerId=p", { "scenes:getById:b": { ...scene("b"), presets: [preset("three")] }, "players:getTokenMoves:b": null });
 assert.ok(!asksPresets() && !("presets" in asked["scenes:getById"]), "a player link costs no extra query");
 assert.equal(shown(), "b:three");
+
+const joined = { "scenes:getById:c": scene("c", 1, false), "players:getTokenMoves:c": null };
+await render("id=c", {});
+assert.ok(asksPresets(), "the presets are asked together with the scene");
+await render("id=c", joined);
+assert.ok(!asksPresets(), "a player without a player link stops asking");
+await render("id=c", { "scenes:getById:c": null });
+assert.ok(!asksPresets(), "so does someone who may not see the scene");
+await render("id=c", lean("c", 2));
+assert.ok(asksPresets(), "signing in as the creator asks again");
+await render("id=c", { ...lean("c", 2), ...presets("c", "four") });
+assert.equal(shown(), "c:four");
 
 await render("id=a", { ...lean("a"), "scenes:getPresets:a": new Error("missing"), whole: { ...scene("a"), presets: [preset("old")] } });
 assert.equal(shown(), "a:old", "an older server still gives the presets with the scene");

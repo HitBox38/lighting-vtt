@@ -27,12 +27,15 @@ export function useSceneQuery(sceneId: string | null | undefined, playerId?: str
     return {
       scene: { query: api.scenes.getById, args: { ...args, positions: false, ...(playerId ? {} : { presets: false }) } },
       moves: { query: api.players.getTokenMoves, args: { sceneId: id, ...proof } },
-      ...(withPresets ? { presets: { query: api.scenes.getPresets, args: { id } } } : {}),
     };
-  }, [args, playerId, withPresets]));
+  }, [args, playerId]));
   const scene = results.scene as Result<FunctionReturnType<typeof api.scenes.getById>>;
   const moves = results.moves as Result<FunctionReturnType<typeof api.players.getTokenMoves>>;
-  const presets = results.presets as Result<FunctionReturnType<typeof api.scenes.getPresets>>;
+  // Asked together with the scene, and no longer once it turns out that the caller is not its creator.
+  const asksPresets = withPresets && (scene === undefined || (scene !== null && "isCreator" in scene && scene.isCreator));
+  const presets = useQueries(useMemo((): RequestForQueries => args && asksPresets
+    ? { presets: { query: api.scenes.getPresets, args: { id: args.id } } }
+    : {}, [args, asksPresets])).presets as Result<FunctionReturnType<typeof api.scenes.getPresets>>;
 
   // An older server refuses these queries, for example after a rollback; it still has the whole scene.
   const refused = scene instanceof Error || moves instanceof Error || presets instanceof Error;
