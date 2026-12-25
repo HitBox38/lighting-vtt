@@ -80,7 +80,7 @@ export function GameCanvas({
     observer.observe(inset);
     return () => observer.disconnect();
   }, []);
-  const releaseImagesAfter = useSceneImages(mapUrl, sceneId);
+  const releaseImagesAfter = useSceneImages(mapUrl);
   const { mapTexture, mapFailed } = useMapTexture(mapUrl);
   const [rendererReady, setRendererReady] = useState(false);
   useCanvasAnalytics(sceneId, rendererReady, mapTexture !== null, mapFailed);

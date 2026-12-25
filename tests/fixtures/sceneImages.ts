@@ -16,7 +16,7 @@ const hooks = {
 };
 mock.module("react", () => ({ ...react, ...hooks, default: { ...react, ...hooks } }));
 
-type Texture = { url: string; destroyed: boolean; source: { resource: { closed: boolean; close: () => void } } };
+type Texture = { url: string; destroyed: boolean; source: { pixelWidth: number; pixelHeight: number; resource: { closed: boolean; close: () => void } } };
 /** Set to hold every download until the returned function is called. */
 let network: Promise<void> = Promise.resolve();
 extensions.add({
@@ -25,7 +25,9 @@ extensions.add({
     await network;
     if (url.includes("broken")) throw new Error("offline");
     const resource = { closed: false, close: () => { resource.closed = true; } };
-    return { url, destroyed: false, source: { resource } };
+    // One image is over the limit for closed scenes, unless it is named as a 4096 px one (64 MB).
+    const size = url.includes("4096") ? 4096 : 9000;
+    return { url, destroyed: false, source: { pixelWidth: size, pixelHeight: size, resource } };
   },
   unload: (texture: Texture) => { texture.destroyed = true; },
 });
@@ -49,7 +51,7 @@ function pixiApp() {
 /** Mounts in React's order: the canvas effects run before the page loads the scene into the stores. */
 function open(scene: string, tokens: string[] = [], { strict = false } = {}) {
   effects = [];
-  const releaseAfter = sceneImages(url(scene), scene);
+  const releaseAfter = sceneImages(url(scene));
   const [mount] = effects;
   let unmount = mount();
   if (strict) { unmount(); unmount = mount(); }
@@ -77,12 +79,28 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.equal(await load(url("one")), images[0]);
     assert(images.every((image) => !image.destroyed));
     await close(again);
-    open("two").start();
-    await settle();
+    for (const name of ["two", "three"]) {
+      const other = open(name);
+      other.start();
+      await close(other);
+    }
     assert(images.every((image) => image.destroyed && image.source.resource.closed));
     assert.equal((await load(url("one"))).destroyed, false, "an older scene can open again");
   },
-  "at most one closed scene": async () => {
+  "closed scenes within the limit": async () => {
+    const names = ["a-4096", "b-4096", "c-4096", "d-4096", "e-4096"];
+    const maps: Texture[] = [];
+    for (const name of [...names.slice(0, 4), names[0], names[4]]) {
+      const scene = open(name);
+      scene.start();
+      maps.push(await load(url(name)));
+      await close(scene);
+    }
+    assert.equal(maps[4], maps[0], "the fourth-last scene was still decoded");
+    // Reopening "a" made "b" the oldest.
+    assert.deepEqual([0, 1, 2, 3, 5].map((map) => maps[map].destroyed), [false, true, false, false, false]);
+  },
+  "at most one closed scene over the limit": async () => {
     const maps: Texture[] = [];
     for (const name of ["one", "two", "three", "four"]) {
       const scene = open(name);
@@ -103,7 +121,22 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.deepEqual([map.destroyed, goblin.destroyed, wolf.destroyed], [false, false, false], "the closing app can still draw");
     one.destroyApp();
     await settle();
-    assert.deepEqual([map.destroyed, goblin.destroyed, wolf.destroyed], [true, false, true]);
+    assert.deepEqual([map.destroyed, goblin.destroyed], [true, false]);
+  },
+  "previous scene's tokens at first": async () => {
+    const one = open("one", ["goblin"]);
+    one.start();
+    const goblin = await load(url("goblin"));
+    await close(one);
+    // The token layer of the next canvas can draw before the page has replaced the tokens in the store.
+    const two = open("two", ["wolf"]);
+    two.start();
+    await settle();
+    assert.equal(goblin.destroyed, false);
+    await close(two);
+    open("three").start();
+    await close(open("four"));
+    assert.equal(goblin.destroyed, true, "later scenes do not hold it");
   },
   "load in flight": async () => {
     let arrive = () => {};
@@ -122,12 +155,15 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.equal(await late, await reopened);
     await settle();
     assert.equal((await reopened).destroyed, false);
+    await load(url("four"));
     network = new Promise((resolve) => { arrive = resolve; });
     const three = open("three");
     three.start();
     const abandoned = load(url("three"));
     await close(three);
-    open("four").start();
+    const four = open("four");
+    four.start();
+    await close(four);
     arrive();
     await settle();
     assert((await abandoned).destroyed);
@@ -165,7 +201,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   "blob: map": async () => {
     const blob = "blob:https://test.invalid/map";
     effects = [];
-    const releaseAfter = sceneImages(blob, "one");
+    const releaseAfter = sceneImages(blob);
     effects[0]();
     const app = pixiApp();
     releaseAfter(app);
@@ -198,6 +234,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   },
   "no list of running loads": async () => {
     const { promiseCache } = Assets.loader;
+    await load(url("two"));
     let arrive = () => {};
     network = new Promise((resolve) => { arrive = resolve; });
     const one = open("one");
@@ -205,8 +242,9 @@ const scenarios: Record<string, () => Promise<void>> = {
     const late = load(url("one"));
     await close(one);
     Object.defineProperty(Assets.loader, "promiseCache", { configurable: true, value: undefined });
-    open("two").start();
-    await settle();
+    const two = open("two");
+    two.start();
+    await close(two);
     Object.defineProperty(Assets.loader, "promiseCache", { configurable: true, writable: true, value: promiseCache });
     arrive();
     assert.equal((await late).destroyed, false);

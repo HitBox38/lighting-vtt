@@ -4,8 +4,10 @@ import { resolve } from "node:path";
 
 for (const scenario of [
   "last scene is kept",
-  "at most one closed scene",
+  "closed scenes within the limit",
+  "at most one closed scene over the limit",
   "straight to another scene",
+  "previous scene's tokens at first",
   "load in flight",
   "failed load",
   "strict mode",

@@ -1,13 +1,16 @@
 import { useEffect, useRef } from "react";
 import { Assets, type Application as PixiApplication, type Texture as PixiTexture } from "pixi.js";
 
-import { useLightStore } from "@/stores/lightStore/lightStore";
+import "@/lib/keepImageFiles";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
-/** Image URLs per canvas whose images must stay: open ones, closing ones that can still draw, and `lastClosed`. */
+/** Decoded images of closed scenes to keep: three scenes with 4096 px maps, or more with smaller ones. */
+const MAX_CLOSED_BYTES = 256 * 1024 * 1024;
+
+/** Image URLs per canvas whose images must stay: open ones, closing ones that can still draw, and `closed`. */
 const canvases = new Set<Set<string>>();
-/** The scene closed last stays decoded until another canvas opens, so going straight back is instant. */
-let lastClosed: Set<string> | null = null;
+/** Closed scenes whose images stay decoded, so going back to them is instant. The oldest is first. */
+const closed: Set<string>[] = [];
 
 async function unloadUnused(url: string) {
   try {
@@ -32,12 +35,23 @@ function release(images: Set<string>) {
   for (const url of images) void unloadUnused(url);
 }
 
+/** Releases the oldest closed scenes over the limit. With no canvas open, the last one stays whatever its size. */
+function releaseClosed() {
+  const least = canvases.size > closed.length ? 0 : 1;
+  const bytes = () => [...new Set(closed.flatMap((images) => [...images]))].reduce((sum, url) => {
+    if (!Assets.cache.has(url)) return sum;
+    const { pixelWidth, pixelHeight } = Assets.get<PixiTexture>(url).source;
+    return sum + pixelWidth * pixelHeight * 4;
+  }, 0);
+  while (closed.length > least && bytes() > MAX_CLOSED_BYTES) release(closed.shift()!);
+}
+
 /**
  * Pixi keeps every loaded image decoded in memory until it is unloaded. This unloads the
- * map and token images of closed scenes, except the last one and images another canvas uses.
+ * map and token images of closed scenes, except recent ones and images another canvas uses.
  * Pass the returned function each Pixi app the canvas creates.
  */
-export function useSceneImages(mapUrl: string, sceneId?: string | null) {
+export function useSceneImages(mapUrl: string) {
   const imagesRef = useRef(new Set<string>());
 
   useEffect(() => {
@@ -47,20 +61,18 @@ export function useSceneImages(mapUrl: string, sceneId?: string | null) {
     const addTokenImages = ({ tokenTemplates }: { tokenTemplates: { imageUrl: string }[] }) => {
       for (const template of tokenTemplates) images.add(template.imageUrl);
     };
-    // On mount the token store can still hold the previous scene.
-    if (useLightStore.getState().sceneId === sceneId) addTokenImages(useTokenStore.getState());
-    if (lastClosed) release(lastClosed);
-    lastClosed = null;
+    // Also when these are still the previous scene's tokens: the token layer can already be drawing them.
+    addTokenImages(useTokenStore.getState());
+    releaseClosed();
     return useTokenStore.subscribe(addTokenImages);
-  }, [mapUrl, sceneId]);
+  }, [mapUrl]);
 
   return (app: PixiApplication) => {
     const close = () => setTimeout(() => {
       // Only a destroyed app has no stage. Any other app can still draw, so keep its images.
       if (app.stage) return;
-      const images = imagesRef.current;
-      if (canvases.size > 1) release(images);
-      else lastClosed = images;
+      closed.push(imagesRef.current);
+      releaseClosed();
     });
     // The stage is already gone when the canvas closed before Pixi finished starting.
     if (app.stage) app.stage.once("destroyed", close);
