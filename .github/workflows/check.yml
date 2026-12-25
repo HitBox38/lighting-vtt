@@ -30,14 +30,15 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      # Each step runs even if an earlier one failed, so one run reports everything.
+        id: install
+      # After a good install, each step runs even if an earlier one failed, so one run reports everything.
       - run: bunx --no-install tsc -b
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: bunx --no-install tsc --noEmit -p convex/tsconfig.json
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: bun run lint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: bun run test:workshop
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: bunx --no-install vite build
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
