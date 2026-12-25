@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Assets, type Application as PixiApplication, type Texture as PixiTexture } from "pixi.js";
 
-import "@/lib/keepImageFiles";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 /** Decoded images of closed scenes to keep: three scenes with 4096 px maps, or more with smaller ones. */
