@@ -1,10 +1,11 @@
 import { useAuth } from "@clerk/react";
 import { usePostHog } from "@posthog/react";
 import { useConvexAuth, useMutation } from "convex/react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { FileImage } from "@/components/atoms/FileImage";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -18,16 +19,6 @@ import { forgetDraft } from "./storage";
 
 // Match the creation limit in convex/lib/spamProtection.ts before uploading the map.
 const MAX_SCENE_NAME_LENGTH = 200;
-
-function MapThumbnail({ file }: { file: File }) {
-  const preview = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    preview.current!.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  return <img ref={preview} alt="Map to upload" className="size-16 shrink-0 rounded-md bg-muted object-contain" />;
-}
 
 export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | null; onClose: (restored?: SceneDraft) => void }) {
   const [scene] = useState(() => draft ? describeDraft(draft) : restoreDraft());
@@ -118,7 +109,7 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
         {scene && (
           <form className="grid min-w-0 gap-4" onSubmit={submit}>
             <div data-analytics-block="" className="flex min-w-0 items-center gap-3">
-              {file && <MapThumbnail file={file} />}
+              {file && <FileImage file={file} alt="Map to upload" className="size-16 shrink-0 rounded-md bg-muted object-contain" />}
               <div className="min-w-0 text-sm">
                 <p className="truncate font-medium">{scene.name}</p>
                 <p className="text-muted-foreground">
