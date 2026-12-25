@@ -54,7 +54,7 @@ mock.module("../../src/lib/effects/effectRegistry", () => ({
   getEffectQuadGeometry: () => null,
 }));
 mock.module("../../src/lib/effects/deviceLoss", () => ({ watchDeviceLoss: () => () => {} }));
-// Added by #75; the fake application above has nothing for it to work on.
+// The fake application above has nothing for it to work on.
 mock.module("../../src/lib/renderOnChange", () => ({ renderOnChange() {}, requestFrame() {}, setPaused() {} }));
 mock.module("../../src/lib/effects/scriptRuntime", () => ({ getScriptSandbox: () => ({ unload() {} }) }));
 
@@ -122,9 +122,7 @@ assert.equal(apps.length, 1, "every card used the same renderer");
 
 await step(cards.b.leave);
 assert.deepEqual(attached(), []);
-assert.equal(pixi.Ticker.system.started, false, "a parked preview asks for no animation frames");
 await step(cards.a.hover);
-assert.equal(pixi.Ticker.system.started, true);
 await compiled("A", "error");
 app().frame();
 assert.deepEqual(shown(), ["a"], "a broken shader shows its stand-in");
@@ -143,7 +141,6 @@ FakeApplication.graphicsReady = new Promise((resolve) => { ready = resolve; });
 await step(cards.b.hover);
 await step(cards.b.leave);
 await step(() => ready(null));
-assert.equal(pixi.Ticker.system.started, false, "also when the pointer left before the renderer was ready");
 await step(() => root.unmount());
 assert.ok(apps.length === 3 && apps.every(({ destroyed }) => destroyed), "leaving the page frees the parked preview");
 

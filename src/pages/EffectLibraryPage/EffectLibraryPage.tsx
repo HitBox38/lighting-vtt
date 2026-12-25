@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Ticker } from "pixi.js";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   useUser,
@@ -85,7 +84,7 @@ const PARKED_PREVIEW_MS = 30_000;
 
 /**
  * Creating a renderer takes far longer than drawing an effect, so one live preview
- * moves from card to card. Off the page it is not visible, which stops its ticker.
+ * moves from card to card. Off the page it is not visible, which pauses it.
  */
 function ShaderHoverPreviewPortal({
   preview,
@@ -100,7 +99,6 @@ function ShaderHoverPreviewPortal({
   });
   const [live, setLive] = useState<LiveShaderPreview | null>(null);
   const [failed, setFailed] = useState(false);
-  const [startedRenderers, setStartedRenderers] = useState(0);
   const versionDoc = useQuery(
     api.effects.getVersion,
     preview
@@ -142,13 +140,6 @@ function ShaderHoverPreviewPortal({
     const timer = setTimeout(() => setLive(null), PARKED_PREVIEW_MS);
     return () => clearTimeout(timer);
   }, [parked]);
-  // While any renderer exists, Pixi's shared ticker asks for every animation frame, even with
-  // nothing to draw. A new renderer starts it again, so this also runs when one has started.
-  useEffect(() => {
-    if (!parked || !Ticker.system.started) return;
-    Ticker.system.stop();
-    return () => Ticker.system.start();
-  }, [parked, startedRenderers]);
 
   if (!live) return null;
   const reveal = () => host.classList.remove("invisible");
@@ -165,7 +156,6 @@ function ShaderHoverPreviewPortal({
         environment="grid"
         className="h-full w-full [&>canvas]:!h-full [&>canvas]:!max-h-full [&>canvas]:!max-w-full [&>canvas]:!object-cover [&>canvas]:!w-full"
         radiusFraction={0.44}
-        onBackend={() => setStartedRenderers((count) => count + 1)}
         onShaderFrame={reveal}
         onCompiled={(result) => setFailed(result.status === "error")}
         onUnavailable={() => {
