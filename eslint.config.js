@@ -21,6 +21,11 @@ export default defineConfig([
     },
   },
   {
+    files: ['scripts/preview/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     files: ['src/components/ui/{button,badge,sidebar}.tsx'],
     rules: {
       'react-refresh/only-export-components': ['error', {
