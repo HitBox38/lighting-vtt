@@ -2,7 +2,7 @@ import { analyticsOperationGuard } from "@/lib/analyticsOperation";
 import { getAnalyticsContext } from "@/lib/analyticsContext";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { LightPreset } from "@shared/index";
+import type { LightPreset, TokenInstance } from "@shared/index";
 import { ConvexError } from "convex/values";
 import { toast } from "sonner";
 
@@ -74,6 +74,8 @@ interface SceneSession {
   inFlight: { hash: string } | null;
   /** All saves without a result; until they settle, `savedHash` can still change. */
   unresolved: number;
+  /** Tokens as sent, until the server's copy of those saves has come back. */
+  sentTokens: TokenInstance[][];
   failed: boolean;
   /** The scene as last scheduled, until its save starts. */
   waiting: ReturnType<typeof readScene> | null;
@@ -104,6 +106,14 @@ let trackPage: (sceneId: string | null) => () => void = () => () => {};
  */
 export const trackScenePage = (sceneId: string | null) => trackPage(sceneId);
 
+type TokenMove = Pick<TokenInstance, "id" | "x" | "y">;
+
+/** Each window has one persister, which fills this in. */
+let acceptMoves: (moves: TokenMove[]) => void = () => {};
+
+/** Shows token moves that came from the server. They are saved already, so by themselves they cause no save. */
+export const acceptServerMoves = (moves: TokenMove[]) => acceptMoves(moves);
+
 export const createScenePersister = (lightStore: LightStoreApi, tokenStore: TokenStoreApi) => {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let savedDisplayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -129,6 +139,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     const save = { hash: hashScene(scene) };
     owner.inFlight = save;
     owner.unresolved++;
+    owner.sentTokens.push(scene.tokens);
     newestSaves.set(owner.sceneId, save);
     if (session === owner) setStatus("saving");
 
@@ -228,7 +239,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     // The server's copy was just loaded, so an older save must not be sent over it.
     if (!session) newestSaves.delete(sceneId);
     const owner = session ??= {
-      sceneId, creatorId, pageClosed: false, savedHash: initialStateHash, inFlight: null, unresolved: 0, failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
+      sceneId, creatorId, pageClosed: false, savedHash: initialStateHash, inFlight: null, unresolved: 0, sentTokens: [], failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
     };
     // Retries can be scheduled from another page or scene, which is not a visit to this one.
     if (context.scene_id === sceneId && context.scene_visit_id && context.scene_visit_id !== owner.context.scene_visit_id) {
@@ -238,6 +249,23 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     owner.waiting = readScene(sceneId, creatorId, lightStore, tokenStore);
 
     saveAfter(owner, owner.pageClosed ? 0 : DEBOUNCE_DELAY);
+  };
+
+  acceptMoves = (moves) => {
+    // Loading a scene for its creator always starts a session.
+    const owner = session;
+    if (!owner) return;
+    // The DM's own save coming back is older than what the DM did since, and than a player move it overwrote.
+    const sent = owner.sentTokens.flat();
+    const news = moves.filter((move) => !sent.some(({ id, x, y }) => id === move.id && x === move.x && y === move.y));
+    if (!owner.unresolved) owner.sentTokens = [];
+    if (news.length === 0) return;
+
+    const current = () => hashScene(readScene(owner.sceneId, owner.creatorId, lightStore, tokenStore));
+    // With an edit waiting or a save on its way, the next save must still happen. It includes these moves.
+    const allSaved = !owner.inFlight && current() === expectedHash(owner);
+    for (const { id, x, y } of news) tokenStore.getState().updateTokenInstance(id, { x, y });
+    if (allSaved) owner.savedHash = current();
   };
 
   trackPage = (sceneId) => {
