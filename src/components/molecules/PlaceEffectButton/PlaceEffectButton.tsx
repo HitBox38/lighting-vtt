@@ -32,7 +32,7 @@ export function PlaceEffectButton({
   const navigate = useNavigate();
   const posthog = usePostHog();
   const scenes = useQuery(
-    api.scenes.getByCreatorId,
+    api.scenes.getSummariesByCreatorId,
     open && user && isAuthenticated ? { creatorId: user.id } : "skip",
   );
   const place = (path: string) => {

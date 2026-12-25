@@ -3,4 +3,5 @@ export interface GameCanvasProps {
   isGM?: boolean;
   remotePlayerId?: string | null;
   sceneId?: string | null;
+  needsThumbnail?: boolean;
 }

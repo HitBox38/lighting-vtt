@@ -6,6 +6,9 @@ import {
 
 import type { UploadRouter } from "../../convex/http";
 import { useAuth } from "@clerk/react";
+import { useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { createElement, useRef, useState, type ComponentProps } from "react";
 import { usePostHog } from "@posthog/react";
 import { ANALYTICS_EVENTS, errorCategory } from "@/lib/analytics";
@@ -13,7 +16,7 @@ import { getAnalyticsContext } from "@/lib/analyticsContext";
 import { analyticsOperationGuard } from "@/lib/analyticsOperation";
 import { authenticatedUploadHeaders } from "./uploadHeaders";
 import { deleteUploadedFile } from "./deleteUploadedFile";
-import { prepareImageUploads } from "./compressImage";
+import { createThumbnail, prepareImageUploads } from "./compressImage";
 
 const CONVEX_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
 
@@ -76,6 +79,74 @@ export function useUploadThing(
     try { return await upload.startUpload(...args); }
     catch (error) { finish(error); throw error; }
   }, isUploading: isPreparing || upload.isUploading };
+}
+
+type UploadedThumbnail = { url: string; key: string };
+
+/** Uploads a small picture of a map. Resolves to undefined on any failure: library cards then show the map itself. */
+export async function uploadThumbnail(
+  source: Parameters<typeof createThumbnail>[0],
+  getToken: Parameters<typeof authenticatedUploadHeaders>[0],
+): Promise<UploadedThumbnail | undefined> {
+  try {
+    const thumbnail = await createThumbnail(source);
+    if (!thumbnail) return undefined;
+    const [uploaded] = await helpers.uploadFiles("thumbnailUploader", {
+      files: [thumbnail.file], headers: authenticatedUploadHeaders(getToken),
+    });
+    // The map's size, so a scene can place this picture before its map has loaded. Browsers never send the part after "#".
+    return { url: `${uploaded.ufsUrl}#${thumbnail.mapWidth}x${thumbnail.mapHeight}`, key: uploaded.key };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Gives a scene its thumbnail once that has arrived. Never rejects; a thumbnail the scene cannot use is deleted. */
+export function useStoreThumbnail() {
+  const deleteFile = useDeleteUploadedFile();
+  const setThumbnail = useMutation(api.scenes.setThumbnail);
+  return async (id: Id<"scenes">, pending: Promise<UploadedThumbnail | undefined>) => {
+    const file = await pending;
+    if (!file) return;
+    const stored = await setThumbnail({ id, thumbnailUrl: file.url }).catch(() => false);
+    if (!stored) await deleteFile(file.key).catch(() => {});
+  };
+}
+
+/** Uploads the map of a new scene together with a thumbnail, which never delays or fails the map or the scene. */
+export function useMapUpload(options?: Pick<NonNullable<Parameters<typeof useUploadThing>[1]>, "onClientUploadComplete" | "onUploadError">) {
+  const { getToken } = useAuth();
+  const deleteFile = useDeleteUploadedFile();
+  const storeThumbnail = useStoreThumbnail();
+  const map = useRef<File | null>(null);
+  const pending = useRef<Promise<UploadedThumbnail | undefined> | null>(null);
+
+  /** Deletes the thumbnail, also when it is still on its way. Call wherever the map is deleted. */
+  const discardThumbnail = () => {
+    void pending.current?.then((file) => file && deleteFile(file.key)).catch(() => {});
+    pending.current = null;
+  };
+  const { startUpload, isUploading } = useUploadThing("imageUploader", {
+    ...options,
+    // Only for a map that the server accepted.
+    onUploadBegin: () => { if (map.current) pending.current = uploadThumbnail(map.current, getToken); },
+    onUploadError: (error) => { discardThumbnail(); return options?.onUploadError?.(error); },
+  }, "map");
+
+  return {
+    isUploading,
+    startUpload: (file: File) => {
+      discardThumbnail();
+      map.current = file;
+      return startUpload([file]);
+    },
+    discardThumbnail,
+    /** Hands the thumbnail to the created scene without waiting for it. */
+    attachThumbnail: (id: Id<"scenes">) => {
+      if (pending.current) void storeThumbnail(id, pending.current);
+      pending.current = null;
+    },
+  };
 }
 
 const BaseUploadButton = generateUploadButton<UploadRouter>({

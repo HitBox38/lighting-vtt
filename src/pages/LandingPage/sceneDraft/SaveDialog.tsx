@@ -12,7 +12,7 @@ import { ANALYTICS_EVENTS, errorCategory, setSceneEntrySource } from "@/lib/anal
 import { analyticsOperationGuard } from "@/lib/analyticsOperation";
 import { createId } from "@/lib/createId";
 import { useAnalyticsView } from "@/lib/hooks/useAnalyticsView";
-import { useDeleteUploadedFile, useUploadThing } from "@/utils/uploadthing";
+import { useDeleteUploadedFile, useMapUpload } from "@/utils/uploadthing";
 import { describeDraft, restoreDraft, type SceneDraft } from "./draft";
 import { forgetDraft } from "./storage";
 
@@ -39,7 +39,7 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
   const [created, setCreated] = useState<Id<"scenes"> | null>(null);
   const { userId } = useAuth();
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const { startUpload } = useUploadThing("imageUploader", undefined, "map");
+  const { startUpload, discardThumbnail, attachThumbnail } = useMapUpload();
   const remove = useDeleteUploadedFile();
   const create = useMutation(api.scenes.create);
   const update = useMutation(api.scenes.update);
@@ -70,10 +70,11 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
     try {
       if (!id) {
         posthog.capture(ANALYTICS_EVENTS.SceneCreateStarted, { attempt_id });
-        const uploaded = (await startUpload([file]))?.[0];
+        const uploaded = (await startUpload(file))?.[0];
         if (!uploaded?.ufsUrl || !uploaded.key) throw new Error("Upload failed");
         key = uploaded.key;
         id = await create({ creatorId: userId, name: name.trim(), mapUrl: uploaded.ufsUrl });
+        attachThumbnail(id);
         setCreated(id);
         forgetDraft();
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.SceneCreated, {
@@ -89,6 +90,7 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
           error_category: errorCategory(reason), attempt_id,
         });
         void remove(key).catch(() => {});
+        discardThumbnail();
         setError("The scene couldn’t be created. Please try again.");
       } else {
         setError("Map upload failed. Check your connection and use a PNG, JPEG or WebP up to 4 MB.");
