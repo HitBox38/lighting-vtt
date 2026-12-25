@@ -47,9 +47,11 @@ export async function withPages(specs, visit, { url } = {}) {
         page.on("console", (message) => { if (message.type() === "error") errors.add(message.text()); });
         await page.goto(pageUrl(base, job.route), { waitUntil: "load", timeout: LOAD_TIMEOUT_MS });
         // Before React's first render the page is empty, which is not the same as loaded.
+        // A player's scene on a phone has a canvas and icon buttons, but no text.
         await page.waitForFunction(() => {
-          const text = document.getElementById("root")?.innerText.trim();
-          return text && !/^\s*Loading (page|scene)/m.test(text);
+          const root = document.getElementById("root");
+          const text = root?.innerText.trim();
+          return (text || root?.querySelector("canvas")) && !/^\s*Loading (page|scene)/m.test(text);
         }, undefined, { timeout: LOAD_TIMEOUT_MS });
         if (await page.locator("#not-found-main").count() > 0) errors.add(`No page at ${job.route}`);
         else if (job.route.startsWith("/scene")) await page.locator("canvas").first().waitFor({ timeout: LOAD_TIMEOUT_MS });
