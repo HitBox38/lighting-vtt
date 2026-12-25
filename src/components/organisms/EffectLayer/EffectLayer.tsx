@@ -15,6 +15,7 @@ import { useLightStore } from "@/stores/lightStore/lightStore";
 import { useEffectRuntimeStore, type EffectInstanceStatus } from "@/stores/effectRuntimeStore/effectRuntimeStore";
 import { effectRefKey, useEffectDefinitions } from "@/lib/effects/hooks/useEffectDefinitions";
 import { watchDeviceLoss } from "@/lib/effects/deviceLoss";
+import { requestFrame } from "@/lib/renderOnChange";
 import {
   createEffectShader,
   effectCacheKey,
@@ -268,6 +269,7 @@ export function EffectLayer({ isGM = true, mapTexture, remotePlayerId }: Props) 
     const seconds = (now - startTimeRef.current) / 1000;
     const width = renderer.width;
     const height = renderer.height;
+    let animating = false;
     for (const node of nodesRef.current.values()) {
       if (!node.handle) continue;
       const uniforms = node.handle.uniforms.uniforms;
@@ -275,7 +277,9 @@ export function EffectLayer({ isGM = true, mapTexture, remotePlayerId }: Props) 
       uniforms.uViewport[0] = width;
       uniforms.uViewport[1] = height;
       node.handle.uniforms.update();
+      animating = true;
     }
+    if (animating) requestFrame(app);
   });
 
   // -------------------------------------------------------------------------
