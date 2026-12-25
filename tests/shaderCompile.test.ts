@@ -61,11 +61,11 @@ describe("WebGL compile in the background", () => {
 
   test("without the extension the status is read at once, with no timer", async () => {
     const { driver, renderer } = setup({ parallel: false });
-    const timer = spyOn(globalThis, "setTimeout");
-    const result = await compileEffect(renderer, definition());
-    expect(timer).not.toHaveBeenCalled();
-    timer.mockRestore();
-    expect(result.status).toBe("ok");
+    let status = "waiting";
+    void compileEffect(renderer, definition()).then((result) => (status = result.status));
+    // Promise callbacks run before any timer can.
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(status).toBe("ok");
     expect(driver.blockingReads).toBeGreaterThan(0);
   });
 
