@@ -115,7 +115,7 @@ test("the scene creator receives the full document, also when listed as a player
 });
 
 test("guest access to the player view stays scoped to its own scene", async () => {
-  const { t, sceneId, guestProof } = await setup();
+  const { t, guestProof } = await setup();
   const otherScene = await t.run((ctx) => ctx.db.insert("scenes", {
     creatorId: "other-dm", name: "Other", mapUrl: "map", lights: [], mirrors: [], presets: [], updatedAt: 1,
     players: [{ id: "guest-player", playerName: "Guest", characterName: "Rogue", tokenInstanceIds: [] }],
