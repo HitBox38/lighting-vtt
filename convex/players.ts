@@ -524,12 +524,14 @@ export const listPlayerBookmarks = query({
 /** When each bookmarked scene's DM was last seen. Scenes without a presence row are left out: nobody has them open. */
 export const getBookmarkPresence = query({
   args: { clerkUserId: v.string() },
-  returns: v.array(v.object({ sceneId: v.id("scenes"), lastSeen: v.number() })),
+  // `onlineForMs` is judged by the server's clock, because a player's own can be wrong.
+  // `lastSeen` makes every heartbeat a new result, so clients restart their countdown.
+  returns: v.array(v.object({ sceneId: v.id("scenes"), lastSeen: v.number(), onlineForMs: v.number() })),
   handler: async (ctx, args) => {
     const rows = [];
     for (const sceneId of new Set((await readOwnBookmarks(ctx, args.clerkUserId)).map((bookmark) => bookmark.sceneId))) {
       const presence = await findDmPresence(ctx, sceneId);
-      if (presence) rows.push({ sceneId, lastSeen: presence.lastSeen });
+      if (presence) rows.push({ sceneId, lastSeen: presence.lastSeen, onlineForMs: Math.max(0, presence.lastSeen + DM_ONLINE_THRESHOLD_MS - Date.now()) });
     }
     return rows;
   },

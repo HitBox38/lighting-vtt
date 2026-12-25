@@ -71,8 +71,13 @@ test("the split bookmark and presence queries keep the same owner check and rows
   const combined = await owner.query(api.players.getPlayerBookmarks, mine);
   expect(await owner.query(api.players.listPlayerBookmarks, mine)).toEqual(combined.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "dmOnline"))));
   expect(await owner.query(api.players.getBookmarkPresence, mine)).toEqual([]);
-  await t.run((ctx) => ctx.db.insert("dmPresence", { sceneId, creatorId: "gm", lastSeen: 5 }));
-  expect(await owner.query(api.players.getBookmarkPresence, mine)).toEqual([{ sceneId, lastSeen: 5 }]);
+  const presenceId = await t.run((ctx) => ctx.db.insert("dmPresence", { sceneId, creatorId: "gm", lastSeen: 5 }));
+  expect(await owner.query(api.players.getBookmarkPresence, mine)).toEqual([{ sceneId, lastSeen: 5, onlineForMs: 0 }]);
+  const lastSeen = Date.now() - 15_000;
+  await t.run((ctx) => ctx.db.patch(presenceId, { lastSeen }));
+  const [recent] = await owner.query(api.players.getBookmarkPresence, mine);
+  expect(recent.onlineForMs).toBeGreaterThan(20_000);
+  expect(recent.onlineForMs).toBeLessThanOrEqual(30_000);
   await t.run((ctx) => ctx.db.delete(sceneId));
   expect(await owner.query(api.players.listPlayerBookmarks, mine)).toEqual([]);
 });

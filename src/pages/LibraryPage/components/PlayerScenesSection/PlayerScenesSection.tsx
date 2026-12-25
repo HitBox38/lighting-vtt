@@ -15,7 +15,7 @@ export function PlayerScenesSection({ clerkUserId }: PlayerScenesSectionProps) {
   const onlineScenes = useOnlineScenes(isAuthenticated ? clerkUserId : null);
   const removeBookmark = useMutation(api.players.removeBookmark);
 
-  if (!bookmarks || bookmarks.length === 0) {
+  if (!bookmarks || !onlineScenes || bookmarks.length === 0) {
     return null;
   }
 
