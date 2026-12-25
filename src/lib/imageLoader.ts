@@ -29,10 +29,11 @@ export const imageLoader: typeof loadTextures = {
     if (longest <= 2048) return texture;
     // Pixi's own spare context: a new one could push the scene's context out.
     const gl = getTestContext();
-    const scale = gl?.getParameter(gl.MAX_TEXTURE_SIZE) / longest;
-    if (!(scale < 1)) return texture;
+    const limit = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+    // A lost context answers null.
+    if (!limit || longest <= limit) return texture;
 
-    const resource = await shrinkImage(source.resource, scale);
+    const resource = await shrinkImage(source.resource, limit / longest);
     const small = createTexture(new ImageSource({
       ...asset?.data,
       resource,

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { Assets, DOMAdapter, ImageSource, loadTextures, Texture } from "pixi.js";
 
 // Separate process: importing the loader replaces Pixi's own for good.
+let graphicsLimit: number | null = 4096;
 DOMAdapter.get().createCanvas = (() => ({
-  getContext: () => ({ MAX_TEXTURE_SIZE: 3379, getParameter: () => 4096, isContextLost: () => false }),
+  getContext: () => ({ MAX_TEXTURE_SIZE: 3379, getParameter: () => graphicsLimit, isContextLost: () => false }),
 })) as never;
 DOMAdapter.get().getBaseUrl = () => "https://files.invalid/";
 
@@ -50,6 +51,11 @@ for (const [width, height, ...expected] of [[8192, 8192, 4096, 4096], [8192, 546
 const sharp = await load(8192, 4096, "map@2x.webp");
 assert.deepEqual([sharp.width, sharp.height, ...pixels(sharp)], [4096, 2048, 4096, 2048]);
 assert.equal(workers, 0);
+
+// A lost graphics context does not know its limit.
+graphicsLimit = null;
+assert.equal(await load(8192, 8192, "lost.webp"), decoded);
+graphicsLimit = 4096;
 
 // Unloading still finds it under its own URL.
 await Assets.unload("https://files.invalid/map@2x.webp");
