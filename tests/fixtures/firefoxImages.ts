@@ -28,13 +28,17 @@ globalThis.fetch = (async () => new Response("image", { status })) as unknown as
 const container = createTestContainer("/");
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { Assets, loadTextures } = await import("pixi.js");
+const { Assets, loadTextures, Texture } = await import("pixi.js");
 const { decodeImage } = await import("../../src/utils/decodeImage");
 const { useMapTexture } = await import("../../src/components/templates/GameCanvas/hooks/useMapTexture");
 const { useTokenTextures } = await import("../../src/components/organisms/TokenLayer/hooks/useTokenTextures");
 
 if (!firefox) {
-  assert.ok(Assets.loader.parsers.includes(loadTextures));
+  const { imageLoader } = await import("../../src/lib/imageLoader");
+  let used = "";
+  loadTextures.load = (async (url: string) => { used = url; return Texture.EMPTY; }) as never;
+  assert.equal(await imageLoader.load!("map", undefined, undefined), Texture.EMPTY);
+  assert.equal(used, "map");
   const blob = new Blob(["image"]);
   await decodeImage(blob);
   assert.deepEqual(decoded, [blob]);
