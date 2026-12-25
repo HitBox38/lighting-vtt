@@ -271,6 +271,8 @@ interface Stage {
    */
   disposed: boolean;
   deviceLost: boolean;
+  /** Pauses the preview while it is off-screen or in a hidden tab, and resumes it otherwise. */
+  updateActivity: () => void;
 }
 
 function drawBackdrop(
@@ -532,6 +534,7 @@ export function EffectPreview({
         startedAt: performance.now(),
         disposed: false,
         deviceLost: false,
+        updateActivity,
       };
       resizeObserver.observe(host);
       updateActivity();
@@ -609,7 +612,7 @@ export function EffectPreview({
       onRestored: () => {
         if (stage.disposed) return;
         stage.deviceLost = false;
-        setPaused(stage.app, false);
+        stage.updateActivity();
         setStageReady((n) => n + 1);
       },
     });

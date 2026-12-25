@@ -86,35 +86,49 @@ export function renderOnChange(app: Application): void {
     app.ticker.start();
   };
   const safetyDraw = () => {
-    if (!app.ticker || app.ticker.started) return;
+    if (paused || !app.ticker || app.ticker.started) return;
     safetyTimer = setTimeout(safetyDraw, SAFETY_DRAW_MS);
-    if (paused || document.hidden) return;
+    if (document.hidden) return;
     requested.add(app);
     app.ticker.update();
   };
   loops.set(app, {
     wake,
     setPaused: (value) => {
+      if (paused === value) return;
       paused = value;
-      if (paused) app.ticker.stop();
-      else wake();
+      if (!paused) return wake();
+      clearTimeout(safetyTimer);
+      app.ticker?.stop();
     },
   });
 
   const redraw = () => requestFrame(app);
+  const destroyed = new AbortController();
   app.renderer.on("resize", redraw);
-  app.canvas.addEventListener("webglcontextrestored", redraw);
-  const redrawWhenShown = () => {
-    if (app.ticker) redraw();
-    else document.removeEventListener("visibilitychange", redrawWhenShown);
-  };
-  document.addEventListener("visibilitychange", redrawWhenShown);
+  app.canvas.addEventListener("webglcontextrestored", redraw, { signal: destroyed.signal });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) redraw();
+  }, { signal: destroyed.signal });
+  // Destroying the application destroys its stage.
+  app.stage.once("destroyed", () => {
+    clearTimeout(safetyTimer);
+    destroyed.abort();
+  });
 
   // Every Pixi canvas shares the system ticker, which has its own animation loop. Run it from the
   // loops that are awake instead, so it sleeps exactly when all of them do.
   Ticker.system.autoStart = false;
   Ticker.system.stop();
-  app.ticker.add(() => Ticker.system.update(), undefined, UPDATE_PRIORITY.INTERACTION);
+  app.ticker.add(
+    (ticker) => {
+      // The browser gives every canvas the same time within a frame, so only the first one runs it.
+      const now = ticker.lastTime + ticker.elapsedMS;
+      if (now - Ticker.system.lastTime >= 1) Ticker.system.update(now);
+    },
+    undefined,
+    UPDATE_PRIORITY.INTERACTION,
+  );
 
   app.ticker.remove(app.render, app);
   app.ticker.add(
