@@ -99,8 +99,8 @@ compatible TypeScript 6 API. `@typescript/native` supplies TypeScript 7 without
 an executable name collision. Vite 8 uses Rolldown, with the Babel React Compiler
 preset enabled for production builds as well as development.
 
-Checks: `bun run lint`, `bun run test:workshop`, `bun run build`, and
-`bunx --no-install tsc --noEmit -p convex/tsconfig.json`.
+Checks: `bun run check` runs the type checks (app and Convex), lint, tests, and
+a throwaway production bundle in parallel, and prints output only for failures.
 
 Workpool upgrade: 0.5 changes the queue format, so a deployment that has run it
 cannot go back to 0.4. When upgrading a deployment from a version before 0.4.15,
@@ -108,11 +108,27 @@ first deploy 0.4.15 and run
 `bunx convex run --component thumbnailWorkpool migrations:backfillPendingStartIds`.
 See the [Workpool changelog](https://github.com/get-convex/workpool/blob/main/CHANGELOG.md).
 
+Keep `@babel/core` on version 7 until `babel-plugin-react-compiler` supports Babel 8.
+With Babel 8 it skips some components without an error, including the main scene layers;
+`tests/reactCompiler.test.ts` checks for that.
+
 ### Preview Production Build
 
 ```bash
 bun run preview
 ```
+
+### Screenshots without a backend
+
+```bash
+node scripts/preview/shot.mjs home scene join scene@390x844 library@1440x900@light
+```
+
+This serves the app with sample data in place of Clerk and Convex, screenshots every
+page into `.tmp/shots` in one browser, and prints console errors. It needs Edge
+(Windows) or Chrome; set `PREVIEW_BROWSER` to use another Playwright channel.
+`node scripts/preview/serve.mjs` only serves the pages, and stops after 30 minutes.
+The sample data is in `scripts/preview/stubs/convexReact.tsx`.
 
 ### Vercel previews
 
