@@ -53,11 +53,14 @@ export function FrameCounter({ appRef }: Props) {
     let windowFrames = 0;
     let lastSample = performance.now();
 
-    const handleTick = () => {
-      totalFrames += 1;
-      windowFrames += 1;
+    // Counts drawn frames. The ticker also runs on refreshes that draw nothing.
+    const counter = {
+      postrender: () => {
+        totalFrames += 1;
+        windowFrames += 1;
+      },
     };
-    // Sampled on a timer because the ticker stops while the scene is idle.
+    // Sampled on a timer because nothing is drawn while the scene is idle.
     const sampler = setInterval(() => {
       const now = performance.now();
       const fps = Math.round((windowFrames * 1000) / (now - lastSample));
@@ -67,10 +70,11 @@ export function FrameCounter({ appRef }: Props) {
       lastSample = now;
     }, SAMPLE_INTERVAL_MS);
 
-    app.ticker.add(handleTick);
+    const { postrender } = app.renderer.runners;
+    postrender.add(counter);
     return () => {
       clearInterval(sampler);
-      app.ticker.remove(handleTick);
+      postrender.remove(counter);
     };
   }, [app, isDev]);
 

@@ -16,7 +16,7 @@ import { useLightStore } from "@/stores/lightStore/lightStore";
 import { useEffectRuntimeStore, type EffectInstanceStatus } from "@/stores/effectRuntimeStore/effectRuntimeStore";
 import { effectRefKey, useEffectDefinitions } from "@/lib/effects/hooks/useEffectDefinitions";
 import { watchDeviceLoss } from "@/lib/effects/deviceLoss";
-import { requestFrame } from "@/lib/renderOnChange";
+import { requestAnimatedFrame, requestFrame } from "@/lib/renderOnChange";
 import {
   backendLanguage,
   createEffectShader,
@@ -302,7 +302,7 @@ export function EffectLayer({ isGM = true, mapTexture, remotePlayerId }: Props) 
       node.handle.uniforms.update();
       if (node.animated && isOnScreen(node.mesh, app.screen)) animating = true;
     }
-    if (animating) requestFrame(app);
+    if (animating) requestAnimatedFrame(app);
   });
 
   // -------------------------------------------------------------------------
