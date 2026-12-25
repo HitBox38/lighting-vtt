@@ -118,6 +118,18 @@ With Babel 8 it skips some components without an error, including the main scene
 bun run preview
 ```
 
+### Screenshots without a backend
+
+```bash
+node scripts/preview/shot.mjs home scene join scene@390x844 library@1440x900@light
+```
+
+This serves the app with sample data in place of Clerk and Convex, screenshots every
+page into `.tmp/shots` in one browser, and prints console errors. It needs Edge
+(Windows) or Chrome; set `PREVIEW_BROWSER` to use another Playwright channel.
+`node scripts/preview/serve.mjs` only serves the pages, and stops after 30 minutes.
+The sample data is in `scripts/preview/stubs/convexReact.tsx`.
+
 ### Vercel previews
 
 Vercel redirects incoming HTTP traffic to HTTPS and supplies HSTS. The response
