@@ -52,6 +52,7 @@ test("small files and animated PNGs bypass decoding", async () => {
 test("a PNG below 1 MB becomes WebP only when that is at least four times smaller", async () => {
   const size = 200 * 1024;
   const file = png(false, size);
+  bitmap.width = bitmap.height = 512;
   encoded = new Blob([new Uint8Array(size / 4)], { type: "image/webp" });
   const result = await compressImage(file);
   expect([result.name, result.type, result.size]).toEqual(["token.webp", "image/webp", size / 4]);
@@ -62,6 +63,13 @@ test("a PNG below 1 MB becomes WebP only when that is at least four times smalle
   encoded = new Blob(["fallback"], { type: "image/png" });
   expect(await compressImage(file)).toBe(file);
   expect(bitmap.close).toHaveBeenCalledTimes(3);
+});
+
+test("a PNG below 1 MB that is already well packed is not encoded", async () => {
+  const file = png(false, 200 * 1024);
+  expect(await compressImage(file)).toBe(file);
+  expect(canvas.toBlob).not.toHaveBeenCalled();
+  expect(bitmap.close).toHaveBeenCalledTimes(1);
 });
 
 test("tiny PNGs, small animated PNGs and JPEGs below 1 MB bypass decoding", async () => {

@@ -43,6 +43,9 @@ export async function compressImage(file: File): Promise<File> {
     // Keep map coordinates and fine grid detail intact: never downscale.
     // Avoid allocating another large pixel buffer for unusually large maps.
     if (bitmap.width * bitmap.height > MAX_CANVAS_PIXELS) return file;
+    const isSmall = file.size < MIN_COMPRESSION_BYTES;
+    // Flat pictures pack this well as PNG. Encoding a large flat map only to discard the result takes seconds.
+    if (isSmall && file.size < bitmap.width * bitmap.height / 4) return file;
     canvas = document.createElement("canvas");
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
@@ -53,9 +56,8 @@ export async function compressImage(file: File): Promise<File> {
       canvas!.toBlob(resolve, "image/webp", 0.9);
     });
     // Lossy WebP blurs pixel art, flat icons and small text. PNG packs those well, so they shrink less than painted art.
-    const maxShare = file.size < MIN_COMPRESSION_BYTES ? 0.25 : 0.9;
     // Browsers without WebP encoding can silently return PNG instead.
-    if (!blob || blob.type !== "image/webp" || blob.size > file.size * maxShare) return file;
+    if (!blob || blob.type !== "image/webp" || blob.size > file.size * (isSmall ? 0.25 : 0.9)) return file;
     return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.webp`, {
       type: blob.type,
       lastModified: file.lastModified,
