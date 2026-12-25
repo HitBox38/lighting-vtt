@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Assets, DOMAdapter, ImageSource, loadTextures, Texture } from "pixi.js";
 
 // Separate process: importing the loader replaces Pixi's own for good.
-let graphicsLimit = 4096;
+let graphicsLimit: number | null = 4096;
 globalThis.screen = { width: 1920, height: 1080 } as Screen;
 let touch = false;
 globalThis.matchMedia = (() => ({ matches: touch })) as never;
@@ -68,6 +68,11 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
 }
 graphicsLimit = 2048;
 assert.deepEqual(pixels(await load(8192, 8192, "old-phone.webp")), [2048, 2048]);
+
+// A lost graphics context does not know its limit.
+graphicsLimit = null;
+assert.equal(await load(8192, 8192, "lost.webp"), decoded);
+graphicsLimit = 4096;
 
 // Unloading still finds it under its own URL.
 await Assets.unload("https://files.invalid/map@2x.webp");

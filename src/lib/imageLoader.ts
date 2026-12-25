@@ -34,10 +34,11 @@ export const imageLoader: typeof loadTextures = {
     const gl = getTestContext();
     // Display scaling can make a laptop's screen this small too, but it has a mouse.
     const isPhone = Math.min(screen.width, screen.height) < 600 && matchMedia("(pointer: coarse)").matches;
-    const scale = Math.min(gl?.getParameter(gl.MAX_TEXTURE_SIZE), isPhone ? PHONE_LIMIT : Infinity) / longest;
-    if (!(scale < 1)) return texture;
+    const limit = Math.min(gl?.getParameter(gl.MAX_TEXTURE_SIZE), isPhone ? PHONE_LIMIT : Infinity);
+    // A lost context answers null.
+    if (!limit || longest <= limit) return texture;
 
-    const resource = await shrinkImage(source.resource, scale);
+    const resource = await shrinkImage(source.resource, limit / longest);
     const small = createTexture(new ImageSource({
       ...asset?.data,
       resource,
