@@ -99,6 +99,10 @@ compatible TypeScript 6 API. `@typescript/native` supplies TypeScript 7 without
 an executable name collision. Vite 8 uses Rolldown, with the Babel React Compiler
 preset enabled for production builds as well as development.
 
+Keep `@babel/core` on version 7 until `babel-plugin-react-compiler` supports Babel 8.
+With Babel 8 it skips some components without an error, including the main scene layers;
+`tests/reactCompiler.test.ts` checks for that.
+
 Checks: `bun run lint`, `bun run test:workshop`, `bun run build`, and
 `bunx --no-install tsc --noEmit -p convex/tsconfig.json`.
 
