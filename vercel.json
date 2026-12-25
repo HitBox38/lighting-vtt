@@ -2,23 +2,15 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "bunx bun@1.5.0 install --frozen-lockfile",
   "buildCommand": "bunx --bun convex deploy --cmd 'bun run build && bun scripts/seed-preview-effects.mjs' --cmd-url-env-var-name VITE_CONVEX_URL",
-  "routes": [
+  "headers": [
     {
-      "src": "/(.*)",
-      "headers": {
-        "Content-Security-Policy": "upgrade-insecure-requests"
-      },
-      "continue": true
-    },
-    {
-      "handle": "hit"
-    },
-    {
-      "src": "/assets/(.*)",
-      "headers": {
-        "Cache-Control": "public, max-age=31536000, immutable"
-      },
-      "continue": true
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "upgrade-insecure-requests"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -47,7 +39,7 @@
       "destination": "/terms/index.html"
     },
     {
-      "source": "/((?!assets/).*)",
+      "source": "/(.*)",
       "destination": "/index.html"
     }
   ]

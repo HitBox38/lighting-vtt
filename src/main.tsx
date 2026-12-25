@@ -1,5 +1,5 @@
 import { AnalyticsIdentity } from "./components/atoms/AnalyticsIdentity";
-import { analyticsEnabled, appRelease } from "./lib/analyticsContext";
+import { analyticsEnabled } from "./lib/analyticsContext";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ClerkProvider, useAuth } from "@clerk/react";
@@ -29,8 +29,6 @@ const options = {
   api_host: import.meta.env.VITE_PUBLIC_POSTHOG_HOST,
   ui_host: "https://eu.posthog.com",
   defaults: "2026-01-30",
-  // The id PostHog injects into a cached script can be from an older release. Same name as in scripts/upload-sourcemaps.ts.
-  error_tracking: { release: { name: "lighting-vtt", version: appRelease() } },
 } as const;
 
 // Apply consent before any React effects can capture analytics.

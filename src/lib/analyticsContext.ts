@@ -29,7 +29,7 @@ export function analyticsNavigationKey(url: URL): string {
   return [url.pathname, ...["id", "playerId", "isGM", "effect", "version"].map(key => url.searchParams.get(key) ?? "")].join("|");
 }
 
-export function appRelease(): string {
+function appRelease(): string {
   // Tests run without a page, or with a stand-in that has no querySelector.
   return globalThis.document?.querySelector?.<HTMLMetaElement>('meta[name="app-release"]')?.content ?? "local";
 }
