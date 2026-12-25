@@ -6,11 +6,12 @@ import {
   formatRelativeTime,
   handleActivateKey,
   openLibraryScene,
+  scenePicture,
 } from "@/pages/LibraryPage/helpers";
-import type { Doc } from "../../../../../convex/_generated/dataModel";
+import type { SceneSummary } from "@/pages/LibraryPage/types";
 
 interface SceneListProps {
-  scenes: Array<Doc<"scenes">>;
+  scenes: SceneSummary[];
 }
 
 export function SceneList({ scenes }: SceneListProps) {
@@ -30,7 +31,7 @@ export function SceneList({ scenes }: SceneListProps) {
           style={{ animationDelay: `${Math.min(index * 30, 300)}ms` }}>
           <div className="row-span-2 h-12 w-16 shrink-0 sm:w-20 overflow-hidden rounded-md bg-muted">
             <img
-              src={scene.mapUrl}
+              {...scenePicture(scene)}
               alt={`Map for ${scene.name}`}
               className="h-full w-full object-cover"
               loading="lazy"
@@ -42,15 +43,15 @@ export function SceneList({ scenes }: SceneListProps) {
           <div className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:shrink-0 sm:gap-5 text-muted-foreground">
             <span
               className="inline-flex items-center gap-1.5"
-              title={countLabel(scene.lights.length, "light")}>
+              title={countLabel(scene.lightCount, "light")}>
               <Lightbulb className="h-3.5 w-3.5" />
-              {scene.lights.length}
+              {scene.lightCount}
             </span>
             <span
               className="inline-flex items-center gap-1.5"
-              title={countLabel(scene.presets.length, "preset")}>
+              title={countLabel(scene.presetCount, "preset")}>
               <Layers className="h-3.5 w-3.5" />
-              {scene.presets.length}
+              {scene.presetCount}
             </span>
             <span
               className="inline-flex items-center sm:w-20 sm:justify-end gap-1.5 tabular-nums"

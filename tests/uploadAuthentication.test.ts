@@ -164,3 +164,19 @@ test("upload floods stop before provider calls while other accounts and signed c
   expect(providerCalls).toHaveLength(32);
   expect((await t.run((ctx) => ctx.db.query("uploadedFiles").unique()))?.ownerId).toBe("alice");
 });
+
+test("thumbnails have their own small allowance, so they cannot get a map or token refused", async () => {
+  const t = convexTest(schema, modules);
+  await registerRateLimiter(t);
+  const alice = t.withIdentity({ subject: "alice" });
+  const upload = (slug: string, size: number) => alice.fetch(`/api/uploadthing?slug=${slug}&actionType=upload`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ files: [{ ...file, size }], input: null }),
+  });
+  const oversized = await upload("thumbnailUploader", 512 * 1024 + 1);
+  expect(oversized.status).toBe(400);
+  expect((await oversized.json()).message).toBe("Upload one image of at most 512 KB");
+  for (let i = 1; i < 30; i++) expect((await upload("thumbnailUploader", 100_000)).status).toBe(200);
+  expect((await upload("thumbnailUploader", 100_000)).status).toBe(403);
+  for (let i = 0; i < 30; i++) expect((await upload("imageUploader", 100_000)).status).toBe(200);
+  expect((await upload("imageUploader", 100_000)).status).toBe(403);
+});
