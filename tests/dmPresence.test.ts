@@ -122,8 +122,10 @@ test("heartbeats reach the creator and players without reading the scene", async
     const result = await _handler({ db, auth: { getUserIdentity: async () => subject && { subject } } }, { sceneId, ...proof });
     return { result, sceneReads };
   });
-  for (const subject of ["dm", "early", "late", "old"]) expect(await lastSeen(subject), subject).toEqual({ result: now, sceneReads: 0 });
-  expect(await lastSeen(null, { playerId: guestId, guestToken })).toEqual({ result: now, sceneReads: 0 });
+  // convex-test can run a transaction up to 1 ms ahead of the frozen clock.
+  const heartbeat = { result: expect.closeTo(now, -1), sceneReads: 0 };
+  for (const subject of ["dm", "early", "late", "old"]) expect(await lastSeen(subject), subject).toEqual(heartbeat);
+  expect(await lastSeen(null, { playerId: guestId, guestToken })).toEqual(heartbeat);
   expect(await lastSeen("outsider")).toEqual({ result: null, sceneReads: 1 });
 });
 

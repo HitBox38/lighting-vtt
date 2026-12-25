@@ -38,9 +38,9 @@ import { findThumbnail, requestThumbnail, withThumbnail } from "./lib/thumbnailJ
 const CATALOG_PAGE_BYTES = 4 * 1024 * 1024;
 
 /**
- * Bounds one catalog page. The row limit also covers pages that end at a cursor,
- * which ignore `numItems`. When a read limit ends a page early, Convex returns a
- * split cursor and `usePaginatedQuery` loads the page in two halves.
+ * Bounds one catalog page. When a read limit ends a page early, Convex returns a
+ * split cursor and `usePaginatedQuery` loads the page in two halves. Convex ignores
+ * all of these limits for pages that end at a cursor and reads the whole range.
  */
 const catalogPage = (opts: PaginationOptions): PaginationOptions => ({
   ...opts,

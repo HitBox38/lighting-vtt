@@ -20,7 +20,7 @@ const previousToken = process.env.UPLOADTHING_TOKEN;
 let issued: Array<Record<string, unknown>>;
 let deleteSucceeds = true;
 let now = 0;
-let fetchSpy: ReturnType<typeof spyOn>;
+const realFetch = globalThis.fetch;
 let clock: ReturnType<typeof spyOn>;
 
 beforeEach(() => {
@@ -29,15 +29,16 @@ beforeEach(() => {
   deleteSucceeds = true;
   now = Date.now();
   clock = spyOn(Date, "now").mockImplementation(() => now);
-  fetchSpy = spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+  // convex-test exposes fetch through an accessor, which spyOn cannot restore; assign instead.
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const req = new Request(input, init);
     if (req.url.endsWith("/route-metadata")) issued.push((await req.json() as { metadata: Record<string, unknown> }).metadata);
     if (req.url.endsWith("/deleteFiles")) return Response.json({ success: deleteSucceeds, deletedCount: 1 });
     return Response.json({ ok: true });
-  });
+  }) as typeof fetch;
 });
 afterEach(() => {
-  fetchSpy.mockRestore();
+  globalThis.fetch = realFetch;
   clock.mockRestore();
   if (previousToken === undefined) delete process.env.UPLOADTHING_TOKEN;
   else process.env.UPLOADTHING_TOKEN = previousToken;
