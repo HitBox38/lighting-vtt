@@ -404,6 +404,8 @@ export function EffectPreview({
   const clockRef = useRef({ seconds: 0, last: 0 });
   useEffect(() => {
     clockRef.current = { seconds: 0, last: 0 };
+    // A paused preview does not ask for frames, so show its first frame now.
+    if (stageRef.current) requestFrame(stageRef.current.app);
   }, [restart]);
   useEffect(() => {
     if (!captureRef) return;
