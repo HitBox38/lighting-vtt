@@ -45,8 +45,8 @@ test("the client never holds more effects than one request may resolve", () => {
 test("the scene is read only when a ref needs the scene's permission", async () => {
   const t = convexTest(schema, modules);
   const definition = EFFECT_STARTERS[0];
-  const { sceneId, open, secret } = await t.run(async (ctx) => {
-    const add = async (visibility: "public" | "private") => {
+  const { sceneId, open, secret, secondSecret, hidden, unseen } = await t.run(async (ctx) => {
+    const add = async (visibility: "public" | "private" | "hidden") => {
       const id = await ctx.db.insert("effects", {
         authorId: "author", name: definition.name, description: definition.description, kind: definition.kind,
         visibility, latestVersion: 1, createdAt: 1, updatedAt: 1,
@@ -54,10 +54,10 @@ test("the scene is read only when a ref needs the scene's permission", async () 
       await ctx.db.insert("effectVersions", { ...definition, effectId: id, version: 1, createdAt: 1 });
       return { effectId: id, version: 1 };
     };
-    const [open, secret] = [await add("public"), await add("private")];
-    const effects = [open, secret].map((ref, i) => ({ id: `pin-${i}`, ...ref, x: 0, y: 0, radius: 100, rotation: 0, params: {} }));
+    const [open, secret, secondSecret, hidden, unseen] = [await add("public"), await add("private"), await add("private"), await add("hidden"), await add("private")];
+    const effects = [open, secret, secondSecret, hidden, unseen].map((ref, i) => ({ id: `pin-${i}`, ...ref, x: 0, y: 0, radius: 100, rotation: 0, params: {}, hidden: ref === unseen }));
     const players = [{ id: "player", playerName: "Player", characterName: "Hero", clerkUserId: "player", tokenInstanceIds: [] }];
-    return { open, secret, sceneId: await ctx.db.insert("scenes", { creatorId: "author", name: "Table", mapUrl: "map", lights: [], mirrors: [], effects, presets: [], players, updatedAt: 1 }) };
+    return { open, secret, secondSecret, hidden, unseen, sceneId: await ctx.db.insert("scenes", { creatorId: "author", name: "Table", mapUrl: "map", lights: [], mirrors: [], effects, presets: [], players, updatedAt: 1 }) };
   });
   const { _handler: handler } = getVersions as unknown as { _handler: (ctx: unknown, args: unknown) => Promise<unknown[]> };
   /** Runs the query as `subject` and counts how often it reads the scene document. */
@@ -73,6 +73,10 @@ test("the scene is read only when a ref needs the scene's permission", async () 
   });
   expect(await read("player", [open])).toEqual({ rows: 1, sceneReads: 0 });
   expect(await read("author", [open, secret])).toEqual({ rows: 2, sceneReads: 0 });
-  expect(await read("player", [open, secret, secret])).toEqual({ rows: 2, sceneReads: 1 });
-  expect(await read("stranger", [open, secret])).toEqual({ rows: 1, sceneReads: 1 });
+  expect(await read("player", [open, secret, secondSecret])).toEqual({ rows: 3, sceneReads: 1 });
+  // A hidden effect stays with its author, and a hidden instance stays with the DM.
+  expect(await read("player", [hidden])).toEqual({ rows: 0, sceneReads: 0 });
+  expect(await read("player", [unseen])).toEqual({ rows: 0, sceneReads: 1 });
+  expect(await read("author", [hidden, unseen])).toEqual({ rows: 2, sceneReads: 0 });
+  expect(await read("stranger", [open, secret, hidden, unseen])).toEqual({ rows: 1, sceneReads: 1 });
 });
