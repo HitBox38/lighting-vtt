@@ -270,6 +270,27 @@ export default defineSchema({
     .index("by_creatorId", ["creatorId"])
     .index("by_inviteCode", ["inviteCode"]),
 
+  /**
+   * One row per scene: tokens moved since the scene itself was last written. It counts only while its
+   * `updatedAt` is newer than the scene's, so whatever sets that must also write the tokens (`foldTokenMoves`).
+   */
+  tokenMoves: defineTable({
+    sceneId: v.id("scenes"),
+    creatorId: v.string(),
+    moved: v.array(v.object({
+      id: v.string(),
+      x: v.number(),
+      y: v.number(),
+      /** As in the scene, so players are not sent hidden tokens. */
+      hidden: v.optional(v.boolean()),
+      /** Where a player's move started, to recognize a save by a DM who had not seen it (`keepUnseenMoves`). */
+      replaced: v.optional(v.object({ x: v.number(), y: v.number(), at: v.number() })),
+    })),
+    /** First of these moves; the scheduled job writes them into the scene 5 minutes later. */
+    startedAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_sceneId", ["sceneId"]),
+
   /** One row per scene, so a heartbeat neither reads nor rewrites the scene itself. */
   dmPresence: defineTable({
     sceneId: v.id("scenes"),

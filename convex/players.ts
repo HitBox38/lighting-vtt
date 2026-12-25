@@ -2,10 +2,11 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
-import { isValidTokenPosition } from "../shared/index";
+import { isValidTokenPosition, withTokenMoves } from "../shared/index";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken, hasGuestPlayerSession } from "./lib/playerAuth";
 import { canReadScene } from "./lib/sceneAuth";
+import { findTokenMoves, saveTokenMoves } from "./lib/tokenMoves";
 import { isGuestPlayerToken } from "../shared/playerSession";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
 
@@ -178,22 +179,48 @@ export const dmHeartbeat = mutation({
   },
 });
 
+/** Whether the caller is the creator or a current player, without reading the scene. Accounts that joined long ago can be missing. */
+async function isKnownAtTable(ctx: QueryCtx, row: { sceneId: Id<"scenes">; creatorId: string }, proof: { playerId?: string; guestToken?: string }) {
+  const userId = await getCurrentUserIdOrNull(ctx);
+  return row.creatorId === userId ||
+    (userId !== null && await findPlayerAccount(ctx, row.sceneId, userId) !== null) ||
+    (proof.playerId !== undefined && await hasGuestPlayerSession(ctx, row.sceneId, proof.playerId, proof.guestToken));
+}
+
 /** When the DM was last seen, for the scene's creator and current players. Null when unknown or not allowed. */
 export const getDmLastSeen = query({
   args: { sceneId: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
   returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
     const presence = await findDmPresence(ctx, args.sceneId);
-    const userId = await getCurrentUserIdOrNull(ctx);
     // Nobody at the table rereads the scene on every heartbeat.
-    if (presence && (
-      presence.creatorId === userId ||
-      (userId !== null && await findPlayerAccount(ctx, args.sceneId, userId) !== null) ||
-      (args.playerId !== undefined && await hasGuestPlayerSession(ctx, args.sceneId, args.playerId, args.guestToken))
-    )) return presence.lastSeen;
+    if (presence && await isKnownAtTable(ctx, presence, args)) return presence.lastSeen;
     const scene = await ctx.db.get(args.sceneId);
     if (!scene || !await canReadScene(ctx, scene, args)) return null;
     return presence?.lastSeen ?? scene.dmLastSeen ?? null;
+  },
+});
+
+/** Token positions that may be newer than the scene, for its creator and current players. Null when there are none or not allowed. */
+export const getTokenMoves = query({
+  args: { sceneId: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
+  returns: v.union(
+    v.object({ updatedAt: v.number(), moved: v.array(v.object({ id: v.string(), x: v.number(), y: v.number() })) }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const row = await findTokenMoves(ctx, args.sceneId);
+    if (!row) return null;
+    // Nobody at the table rereads the scene on every move.
+    if (!await isKnownAtTable(ctx, row, args)) {
+      const scene = await ctx.db.get(args.sceneId);
+      if (!scene || !await canReadScene(ctx, scene, args)) return null;
+    }
+    const isCreator = row.creatorId === await getCurrentUserIdOrNull(ctx);
+    return {
+      updatedAt: row.updatedAt,
+      moved: row.moved.filter((move) => isCreator || !move.hidden).map(({ id, x, y }) => ({ id, x, y })),
+    };
   },
 });
 
@@ -467,13 +494,9 @@ export const moveToken = mutation({
     await limitSceneActivity(ctx, "playerMove", `${args.sceneId}:${args.playerId}`);
     await limitSceneActivity(ctx, "tableMoves", scene.creatorId);
 
-    const tokens = scene.tokens ?? [];
-    const nextTokens = tokens.map((token) => token === movable ? { ...token, x: args.x, y: args.y } : token);
-
-    await ctx.db.patch(args.sceneId, {
-      tokens: nextTokens,
-      updatedAt: Date.now(),
-    });
+    const row = await findTokenMoves(ctx, args.sceneId);
+    const { x, y } = withTokenMoves(scene, row).tokens?.find((token) => token.id === args.tokenId) ?? movable;
+    await saveTokenMoves(ctx, scene, row, [{ id: args.tokenId, x: args.x, y: args.y, replaced: { x, y, at: Date.now() } }]);
     return null;
   },
 });

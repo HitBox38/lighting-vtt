@@ -228,6 +228,19 @@ After published-target jobs exist, rollback must retain this additive schema and
 target-aware reads; old code assumes one job per effect. Disable generation to
 pause jobs and roll forward with a fix instead of redeploying that old code.
 
+### Going back to a version without `tokenMoves`
+
+Token moves are stored next to the scene (`tokenMoves`) and written into it after
+at most 5 minutes. Older versions only read the scene. Before deploying one:
+
+1. Set `TOKEN_MOVES_IN_SCENE=true` in that Convex deployment. From then on every
+   move is written into the scene directly.
+2. Wait 5 minutes, so the scheduled `scenes:foldMoves` jobs store the rest.
+3. Deploy the older version. Without these steps it shows tokens where they were
+   up to 5 minutes earlier.
+
+Remove the variable after deploying a newer version again.
+
 ## Project Structure
 
 ```

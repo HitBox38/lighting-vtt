@@ -172,6 +172,23 @@ export const repairTokenPositions = <T extends { x: number; y: number }>(tokens:
     isValidTokenPosition(token) ? token : { ...token, ...FALLBACK_TOKEN_POSITION },
   );
 
+/** Puts token positions that are newer than the scene itself into the scene. */
+export const withTokenMoves = <T extends { id: string; x: number; y: number }, S extends { updatedAt: number; tokens?: T[] }>(
+  scene: S,
+  moves: { updatedAt: number; moved: { id: string; x: number; y: number }[] } | null,
+): S => {
+  if (!moves || moves.updatedAt <= scene.updatedAt) return scene;
+  const movedById = new Map(moves.moved.map((move) => [move.id, move]));
+  return {
+    ...scene,
+    updatedAt: moves.updatedAt,
+    tokens: scene.tokens?.map((token) => {
+      const move = movedById.get(token.id);
+      return move ? { ...token, x: move.x, y: move.y } : token;
+    }),
+  };
+};
+
 // --- SCENE PLAYERS ---
 
 export const scenePlayerSchema = z
