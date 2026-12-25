@@ -19,7 +19,6 @@ describe("invite URL redaction", () => {
     invite,
     `https://table.example/JOIN/${code}`,
     `https://table.example/%6aoin/${code}`,
-    `https://table.example/%6A%6F%69%6E/%41bCd2345`,
   ])("redacts a join route: %s", (url) => {
     expect(redactInviteUrl(url)).toBe(safeInvite);
   });

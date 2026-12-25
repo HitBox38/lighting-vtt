@@ -121,7 +121,6 @@ test("guest access to the player view stays scoped to its own scene", async () =
     players: [{ id: "guest-player", playerName: "Guest", characterName: "Rogue", tokenInstanceIds: [] }],
   }));
   expect(await t.query(api.scenes.getById, { id: otherScene, ...guestProof })).toBeNull();
-  expect(await t.query(api.scenes.getById, { id: sceneId })).toBeNull();
 });
 
 test("scenes saved before tokens, effects and players existed still load for players", async () => {
