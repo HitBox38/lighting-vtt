@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
 import { EFFECT_STARTERS } from "../shared/effectStarters";
+import { filterAndSortScenes } from "../src/pages/LibraryPage/helpers";
 
 const modules = {
   "../convex/_generated/server.ts": () => import("../convex/_generated/server"),
@@ -41,9 +42,31 @@ test("scene enumeration is scoped to the authenticated creator", async () => {
   const { t, owner, member, outsider, sceneId } = await setup();
   for (const caller of [t, member, outsider]) {
     await expect(caller.query(api.scenes.getByCreatorId, { creatorId: "dm" })).rejects.toThrow();
+    await expect(caller.query(api.scenes.getSummariesByCreatorId, { creatorId: "dm" })).rejects.toThrow();
   }
   expect((await owner.query(api.scenes.getByCreatorId, { creatorId: "dm" })).map((scene) => scene._id)).toEqual([sceneId]);
   expect(await outsider.query(api.scenes.getByCreatorId, { creatorId: "outsider" })).toEqual([]);
+  expect(await outsider.query(api.scenes.getSummariesByCreatorId, { creatorId: "outsider" })).toEqual([]);
+});
+
+test("the library list carries counts instead of scene contents", async () => {
+  const { t, owner, sceneId } = await setup();
+  const light = { id: "light", type: "radial" as const, x: 1, y: 2, radius: 3, color: "#ffffff", intensity: 1 };
+  await t.run((ctx) => ctx.db.patch(sceneId, {
+    lights: [light, { ...light, id: "light-2" }],
+    presets: [{ id: "preset", name: "Dusk", lights: [light], mirrors: [] }],
+  }));
+  const scenes = await owner.query(api.scenes.getSummariesByCreatorId, { creatorId: "dm" });
+  expect(scenes).toEqual([{
+    _id: sceneId, _creationTime: expect.any(Number), name: "Private table", mapUrl: "map", updatedAt: 1,
+    lightCount: 2, presetCount: 1,
+  }]);
+  const visible = (filters: { hasLights: boolean; hasPresets: boolean }) =>
+    filterAndSortScenes([{ ...scenes[0], name: "Empty", lightCount: 0, presetCount: 0 }, ...scenes], "", filters, "name-asc")
+      .map((scene) => scene.name);
+  expect(visible({ hasLights: false, hasPresets: false })).toEqual(["Empty", "Private table"]);
+  expect(visible({ hasLights: true, hasPresets: false })).toEqual(["Private table"]);
+  expect(visible({ hasLights: false, hasPresets: true })).toEqual(["Private table"]);
 });
 
 test("creator TV reads and account bookmark resume work without an invite", async () => {

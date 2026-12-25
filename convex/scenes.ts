@@ -20,7 +20,13 @@ import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGT
 // Queries
 // ---------------------------------------------------------------------------
 
-/** Fetch every scene belonging to a given creator. */
+const sceneSummaryValidator = v.object({
+  ...sceneDocValidator.pick("_id", "_creationTime", "name", "mapUrl", "updatedAt").fields,
+  lightCount: v.number(),
+  presetCount: v.number(),
+});
+
+/** Fetch every full scene belonging to a given creator. Kept for tabs opened before getSummariesByCreatorId existed. */
 export const getByCreatorId = query({
   args: { creatorId: v.string() },
   returns: v.array(sceneDocValidator),
@@ -30,6 +36,22 @@ export const getByCreatorId = query({
       .query("scenes")
       .withIndex("by_creatorId", (q) => q.eq("creatorId", args.creatorId))
       .collect();
+  },
+});
+
+/** Fetch what scene lists show for a given creator. Still reads every full scene; only the response is small. */
+export const getSummariesByCreatorId = query({
+  args: { creatorId: v.string() },
+  returns: v.array(sceneSummaryValidator),
+  handler: async (ctx, args) => {
+    await assertCreatorMatchesIdentity(ctx, args.creatorId);
+    const scenes = await ctx.db
+      .query("scenes")
+      .withIndex("by_creatorId", (q) => q.eq("creatorId", args.creatorId))
+      .collect();
+    return scenes.map(({ _id, _creationTime, name, mapUrl, updatedAt, lights, presets }) => ({
+      _id, _creationTime, name, mapUrl, updatedAt, lightCount: lights.length, presetCount: presets.length,
+    }));
   },
 });
 
