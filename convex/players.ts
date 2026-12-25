@@ -521,7 +521,7 @@ export const listPlayerBookmarks = query({
   },
 });
 
-/** When each bookmarked scene's DM was last seen. Scenes without a presence row are left out: nobody has them open. */
+/** When each bookmarked scene's DM was last seen. Left out: scenes nobody has open, and scenes the player was removed from. */
 export const getBookmarkPresence = query({
   args: { clerkUserId: v.string() },
   // `onlineForMs` is judged by the server's clock, because a player's own can be wrong.
@@ -530,6 +530,9 @@ export const getBookmarkPresence = query({
   handler: async (ctx, args) => {
     const rows = [];
     for (const sceneId of new Set((await readOwnBookmarks(ctx, args.clerkUserId)).map((bookmark) => bookmark.sceneId))) {
+      // A bookmark outlives removal from the scene. The account row does not, and the first
+      // heartbeat adds it for older players, so it exists whenever there is presence to report.
+      if (!await findPlayerAccount(ctx, sceneId, args.clerkUserId)) continue;
       const presence = await findDmPresence(ctx, sceneId);
       if (presence) rows.push({ sceneId, lastSeen: presence.lastSeen, onlineForMs: Math.max(0, presence.lastSeen + DM_ONLINE_THRESHOLD_MS - Date.now()) });
     }

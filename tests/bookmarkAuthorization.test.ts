@@ -71,7 +71,10 @@ test("the split bookmark and presence queries keep the same owner check and rows
   const combined = await owner.query(api.players.getPlayerBookmarks, mine);
   expect(await owner.query(api.players.listPlayerBookmarks, mine)).toEqual(combined.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "dmOnline"))));
   expect(await owner.query(api.players.getBookmarkPresence, mine)).toEqual([]);
-  const presenceId = await t.run((ctx) => ctx.db.insert("dmPresence", { sceneId, creatorId: "gm", lastSeen: 5 }));
+  const presenceId = await t.run(async (ctx) => {
+    await ctx.db.insert("scenePlayerAccounts", { sceneId, clerkUserId: "bookmark-owner" });
+    return await ctx.db.insert("dmPresence", { sceneId, creatorId: "gm", lastSeen: 5 });
+  });
   expect(await owner.query(api.players.getBookmarkPresence, mine)).toEqual([{ sceneId, lastSeen: 5, onlineForMs: 0 }]);
   const lastSeen = Date.now() - 15_000;
   await t.run((ctx) => ctx.db.patch(presenceId, { lastSeen }));
@@ -96,6 +99,9 @@ test("a heartbeat makes presence reread, but no scene", async () => {
     await (query as { _handler: (ctx: unknown, args: unknown) => Promise<unknown> })._handler({ db, auth }, { clerkUserId: "bookmark-owner" });
     return [...tables].sort();
   });
-  expect(await tablesRead(getBookmarkPresence)).toEqual(["dmPresence", "playerSceneBookmarks"]);
+  // Not a player any more: heartbeats do not even rerun the query.
+  expect(await tablesRead(getBookmarkPresence)).toEqual(["playerSceneBookmarks", "scenePlayerAccounts"]);
+  await t.run((ctx) => ctx.db.insert("scenePlayerAccounts", { sceneId, clerkUserId: "bookmark-owner" }));
+  expect(await tablesRead(getBookmarkPresence)).toEqual(["dmPresence", "playerSceneBookmarks", "scenePlayerAccounts"]);
   expect(await tablesRead(listPlayerBookmarks)).toEqual(["playerSceneBookmarks", "scenes"]);
 });
