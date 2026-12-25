@@ -270,10 +270,7 @@ export default defineSchema({
     .index("by_creatorId", ["creatorId"])
     .index("by_inviteCode", ["inviteCode"]),
 
-  /**
-   * One row per scene: tokens moved since the scene itself was last written. It counts only while its
-   * `updatedAt` is newer than the scene's, so whatever sets that must also write the tokens (`foldTokenMoves`).
-   */
+  /** One row per scene: tokens moved since a job last wrote them into the scene. Used while `SPLIT_TOKEN_MOVES` is on. */
   tokenMoves: defineTable({
     sceneId: v.id("scenes"),
     creatorId: v.string(),
@@ -281,12 +278,14 @@ export default defineSchema({
       id: v.string(),
       x: v.number(),
       y: v.number(),
+      /** The position in the scene; the move counts only while it is still there (`isMoveOf`). */
+      from: v.object({ x: v.number(), y: v.number() }),
       /** As in the scene, so players are not sent hidden tokens. */
       hidden: v.optional(v.boolean()),
       /** Where a player's move started, to recognize a save by a DM who had not seen it (`keepUnseenMoves`). */
       replaced: v.optional(v.object({ x: v.number(), y: v.number(), at: v.number() })),
     })),
-    /** First of these moves; the scheduled job writes them into the scene 5 minutes later. */
+    /** Names the job that writes these moves into the scene. */
     startedAt: v.number(),
     updatedAt: v.number(),
   }).index("by_sceneId", ["sceneId"]),

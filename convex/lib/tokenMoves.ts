@@ -2,7 +2,7 @@ import { compareValues } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { withTokenMoves } from "../../shared/index";
+import { isMoveOf, withTokenMoves } from "../../shared/index";
 
 const FOLD_DELAY_MS = 5 * 60_000;
 /** Autosave sends an edit 2 seconds after it was made, so a save sooner than that is no answer to the player's move. */
@@ -14,10 +14,12 @@ export async function findTokenMoves(ctx: QueryCtx | MutationCtx, sceneId: Id<"s
     .first();
 }
 
-/** For mutations that set the scene's `updatedAt`: moves older than that no longer count, so they go into the scene. */
-export function foldTokenMoves(scene: Doc<"scenes">, row: Doc<"tokenMoves"> | null) {
-  return { tokens: withTokenMoves(scene, row).tokens, updatedAt: Math.max(Date.now(), (row?.updatedAt ?? 0) + 1) };
-}
+/** Off: every move is written into the scene, as before this table existed. */
+export const splitTokenMoves = () => process.env.SPLIT_TOKEN_MOVES === "true";
+
+/** Pages take a scene over when its `updatedAt` changes, so it must differ from both stored ones. */
+export const nextUpdatedAt = (scene: Doc<"scenes">, row: Doc<"tokenMoves"> | null) =>
+  Math.max(Date.now(), row ? Math.max(scene.updatedAt, row.updatedAt) + 1 : 0);
 
 type SceneState = Pick<Doc<"scenes">, "lights" | "mirrors" | "effects" | "tokenTemplates" | "tokens">;
 
@@ -42,19 +44,22 @@ export async function saveTokenMoves(
   ctx: MutationCtx,
   scene: Doc<"scenes">,
   row: Doc<"tokenMoves"> | null,
-  moves: Doc<"tokenMoves">["moved"],
+  moves: Pick<Doc<"tokenMoves">["moved"][number], "id" | "x" | "y" | "replaced">[],
 ) {
-  const live = row && row.updatedAt > scene.updatedAt ? row : null;
-  const updatedAt = Math.max(Date.now(), (live ?? scene).updatedAt + 1);
-  const ids = new Set(moves.map((move) => move.id));
-  const moved = [...(live?.moved ?? []).filter((move) => !ids.has(move.id)), ...moves];
-  // Set this 5 minutes before going back to a version without this table: by then every scene holds its own positions.
-  if (process.env.TOKEN_MOVES_IN_SCENE === "true") {
+  const updatedAt = nextUpdatedAt(scene, row);
+  const moved = (scene.tokens ?? []).flatMap((token) => {
+    const move = moves.find(({ id }) => id === token.id) ?? row?.moved.find((earlier) => isMoveOf(token, earlier));
+    return move ? [{ ...move, from: { x: token.x, y: token.y }, hidden: token.hidden }] : [];
+  });
+  if (!splitTokenMoves()) {
     await ctx.db.patch(scene._id, { tokens: withTokenMoves(scene, { updatedAt, moved }).tokens, updatedAt });
+    if (row?.moved.length) await ctx.db.patch(row._id, { moved: [] });
     return;
   }
-  const startedAt = live?.startedAt ?? updatedAt;
+  // A job that is this late was lost, for example while an older version was deployed.
+  const hasJob = row && row.moved.length > 0 && updatedAt - row.startedAt < 2 * FOLD_DELAY_MS;
+  const startedAt = hasJob ? row.startedAt : updatedAt;
   if (row) await ctx.db.patch(row._id, { moved, updatedAt, startedAt });
   else await ctx.db.insert("tokenMoves", { sceneId: scene._id, creatorId: scene.creatorId, moved, updatedAt, startedAt });
-  if (!live) await ctx.scheduler.runAfter(FOLD_DELAY_MS, internal.scenes.foldMoves, { sceneId: scene._id, startedAt });
+  if (!hasJob) await ctx.scheduler.runAfter(FOLD_DELAY_MS, internal.scenes.foldMoves, { sceneId: scene._id, startedAt });
 }

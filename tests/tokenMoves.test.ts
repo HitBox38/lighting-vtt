@@ -1,8 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { convexTest } from "convex-test";
 import { api, internal } from "../convex/_generated/api";
+import * as players from "../convex/players";
+import * as scenes from "../convex/scenes";
 import schema from "../convex/schema";
 import { withTokenMoves } from "../shared/index";
 import { registerRateLimiter } from "./helpers/rateLimiter";
@@ -13,7 +15,8 @@ const modules = {
   "../convex/scenes.ts": () => import("../convex/scenes"),
 };
 
-afterEach(() => { delete process.env.TOKEN_MOVES_IN_SCENE; });
+beforeEach(() => { process.env.SPLIT_TOKEN_MOVES = "true"; });
+afterEach(() => { delete process.env.SPLIT_TOKEN_MOVES; });
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -56,20 +59,59 @@ test("moves by the DM and players show up for everyone without rewriting the sce
   expect(await seen()).toEqual({ hero: 7, goblin: 8, secret: 6 });
 });
 
-test("every other change to the scene keeps the moves", async () => {
-  const { sceneId, dm, stored, seen, save, move } = await setup();
+test("every mutation keeps the moves, also right after switching off", async () => {
+  const mutations = Object.entries({ ...players, ...scenes }).filter(([, fn]) => "isMutation" in fn && "isPublic" in fn).map(([name]) => name);
+  for (const split of ["true", "false"]) {
+    process.env.SPLIT_TOKEN_MOVES = "true";
+    const { t, sceneId, dm, row, seen, save, move } = await setup();
+    const own = { sceneId, creatorId: "dm" };
+    const preset = { id: "preset", name: "Preset", lights: [], mirrors: [] };
+    let inviteCode = "", newPlayer = "";
+    const other = t.withIdentity({ subject: "new" });
+    const changes: Record<string, () => Promise<unknown>> = {
+      dmHeartbeat: () => dm.mutation(api.players.dmHeartbeat, own),
+      createInviteCode: async () => { inviteCode = await dm.mutation(api.players.createInviteCode, own); },
+      joinScene: async () => { newPlayer = await other.mutation(api.players.joinScene, { sceneId, inviteCode, playerName: "New", characterName: "New" }); },
+      removePlayer: () => dm.mutation(api.players.removePlayer, { ...own, playerId: newPlayer }),
+      removeBookmark: async () => other.mutation(api.players.removeBookmark, { bookmarkId: (await t.run((ctx) => ctx.db.query("playerSceneBookmarks").first()))!._id }),
+      regenerateInviteCode: () => dm.mutation(api.players.regenerateInviteCode, own),
+      disableInvites: () => dm.mutation(api.players.disableInvites, own),
+      updatePlayer: () => dm.mutation(api.players.updatePlayer, { ...own, playerId: "p", playerName: "Renamed" }),
+      setPlayerActive: () => dm.mutation(api.players.setPlayerActive, { ...own, playerId: "p", active: true }),
+      savePreset: () => dm.mutation(api.scenes.savePreset, { id: sceneId, creatorId: "dm", preset }),
+      deletePreset: () => dm.mutation(api.scenes.deletePreset, { id: sceneId, creatorId: "dm", presetId: "preset" }),
+      create: () => dm.mutation(api.scenes.create, { creatorId: "dm", name: "Another", mapUrl: "https://example.com/map.png" }),
+      moveToken: () => move(100),
+      update: async () => save({ ...await seen() } as Record<string, number>, { lights: [light] }),
+      // Code that knows nothing about the moves cannot lose them.
+      "a new updatedAt": () => t.run((ctx) => ctx.db.patch(sceneId, { name: "Renamed", updatedAt: Date.now() + 60_000 })),
+    };
+    // A new mutation needs a case here.
+    expect(Object.keys(changes)).toEqual(expect.arrayContaining(mutations));
+    let x = 0;
+    for (const [name, change] of Object.entries(changes)) {
+      process.env.SPLIT_TOKEN_MOVES = "true";
+      const { hero, secret } = await seen();
+      await save({ hero, goblin: ++x, secret }, name === "update" ? {} : { lights: (await dm.query(api.scenes.getById, { id: sceneId }))!.lights });
+      expect((await row()).moved).toContainEqual(expect.objectContaining({ id: "goblin", x }));
+      process.env.SPLIT_TOKEN_MOVES = split;
+      await change();
+      expect(await seen(), `${name}, ${split}`).toMatchObject({ goblin: x });
+    }
+  }
+});
+
+test("while it is off, moves are written into the scene as before", async () => {
+  delete process.env.SPLIT_TOKEN_MOVES;
+  const { t, sceneId, player, stored, row, save, move } = await setup();
+  const before = await stored();
   await move(1);
-  await save({ hero: 1, goblin: 0, secret: 0 }, { lights: [light] });
-  expect((await stored()).tokens![0].x).toBe(1);
-  await move(2);
-  await dm.mutation(api.scenes.savePreset, { id: sceneId, creatorId: "dm", preset: { id: "preset", name: "Preset", lights: [], mirrors: [] } });
-  expect(await seen()).toMatchObject({ hero: 2 });
-  await move(3);
-  await dm.mutation(api.scenes.deletePreset, { id: sceneId, creatorId: "dm", presetId: "preset" });
-  expect(await seen()).toMatchObject({ hero: 3 });
-  await move(4);
-  await dm.mutation(api.players.setPlayerActive, { sceneId, creatorId: "dm", playerId: "p", active: false });
-  expect(await seen()).toMatchObject({ hero: 4 });
+  expect(await stored()).toEqual({ ...before, tokens: before.tokens!.map((token) => token.id === "hero" ? { ...token, x: 1 } : token), updatedAt: expect.any(Number) });
+  await save({ hero: 1, goblin: 2, secret: 3 });
+  expect((await stored()).tokens!.map(({ x }) => x)).toEqual([1, 2, 3]);
+  expect(await row()).toBeNull();
+  expect(await player.query(api.players.getTokenMoves, { sceneId })).toBeNull();
+  expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).toEqual([]);
 });
 
 test("a DM's save that crosses a player's move does not undo it", async () => {
@@ -102,6 +144,7 @@ test("the scheduled job stores the moves in the scene, and only its own", async 
   const version = (await row()).updatedAt;
   await t.mutation(internal.scenes.foldMoves, { sceneId, startedAt: (await row()).startedAt });
   expect((await stored()).tokens![0].x).toBe(2);
+  expect((await row()).moved).toEqual([]);
   expect((await stored()).updatedAt).toBe(version);
   await move(3);
   expect(await seen()).toMatchObject({ hero: 3 });
@@ -126,19 +169,18 @@ test("players get no hidden token, and nobody else gets anything", async () => {
   expect(await ids(player)).toBeUndefined();
 });
 
-test("going back to the older server and forward again loses no position", async () => {
-  const { t, sceneId, stored, seen, move } = await setup();
+test("switching off and going back to the older server loses no position", async () => {
+  const { t, sceneId, stored, seen, save, move } = await setup();
+  await save({ hero: 0, goblin: 5, secret: 0 });
   await move(1);
-  // The switch to set before going back: everything is written into the scene at once.
-  process.env.TOKEN_MOVES_IN_SCENE = "true";
+  process.env.SPLIT_TOKEN_MOVES = "false";
   await move(2);
-  expect((await stored()).tokens![0].x).toBe(2);
-  expect(await seen()).toMatchObject({ hero: 2 });
-  delete process.env.TOKEN_MOVES_IN_SCENE;
+  expect((await stored()).tokens!.map(({ x }) => x)).toEqual([2, 5, 0]);
+  process.env.SPLIT_TOKEN_MOVES = "true";
   await move(3);
-  // The older server only knows the scene; what it wrote later wins over the moves left behind.
+  // The older server only knows the scene; the position it stores wins over a move left behind.
   const tokens = (await stored()).tokens!.map((token) => ({ ...token, x: 9 }));
-  await t.run((ctx) => ctx.db.patch(sceneId, { tokens, updatedAt: Date.now() + 1000 }));
+  await t.run((ctx) => ctx.db.patch(sceneId, { tokens, updatedAt: Date.now() }));
   expect(await seen()).toEqual({ hero: 9, goblin: 9, secret: 9 });
 });
 

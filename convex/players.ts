@@ -201,11 +201,11 @@ export const getDmLastSeen = query({
   },
 });
 
-/** Token positions that may be newer than the scene, for its creator and current players. Null when there are none or not allowed. */
+/** Token moves that are not in the scene yet, for its creator and current players. Null when there are none or not allowed. */
 export const getTokenMoves = query({
   args: { sceneId: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
   returns: v.union(
-    v.object({ updatedAt: v.number(), moved: v.array(v.object({ id: v.string(), x: v.number(), y: v.number() })) }),
+    v.object({ updatedAt: v.number(), moved: v.array(v.object({ id: v.string(), x: v.number(), y: v.number(), from: v.object({ x: v.number(), y: v.number() }) })) }),
     v.null(),
   ),
   handler: async (ctx, args) => {
@@ -219,7 +219,7 @@ export const getTokenMoves = query({
     const isCreator = row.creatorId === await getCurrentUserIdOrNull(ctx);
     return {
       updatedAt: row.updatedAt,
-      moved: row.moved.filter((move) => isCreator || !move.hidden).map(({ id, x, y }) => ({ id, x, y })),
+      moved: row.moved.filter((move) => isCreator || !move.hidden).map(({ id, x, y, from }) => ({ id, x, y, from })),
     };
   },
 });

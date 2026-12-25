@@ -22,8 +22,7 @@ async function setup() {
     tokens: [{ id: "token", templateId: "template", x: 0, y: 0 }], activePlayerIds: ["signed-player"],
   }));
   const move = { sceneId, playerId: "signed-player", tokenId: "token", x: 20, y: 30 };
-  // As the table sees it: moves are stored next to the scene.
-  const scene = () => t.withIdentity({ subject: "dm" }).query(api.scenes.getById, { id: sceneId });
+  const scene = () => t.run((ctx) => ctx.db.get(sceneId));
   return { t, sceneId, move, scene };
 }
 

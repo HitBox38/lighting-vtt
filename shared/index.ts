@@ -172,19 +172,28 @@ export const repairTokenPositions = <T extends { x: number; y: number }>(tokens:
     isValidTokenPosition(token) ? token : { ...token, ...FALLBACK_TOKEN_POSITION },
   );
 
-/** Puts token positions that are newer than the scene itself into the scene. */
+export type TokenMove = { id: string; x: number; y: number; from: { x: number; y: number } };
+
+/**
+ * A move counts only while the scene still has the token where the move started. So whatever else changes
+ * the scene keeps the move, and whatever stores another position replaces it. Unusable old positions can be NaN.
+ */
+export const isMoveOf = (token: { id: string; x: number; y: number }, { id, from }: TokenMove): boolean =>
+  id === token.id && Object.is(from.x, token.x) && Object.is(from.y, token.y);
+
+/** Puts the token moves that are stored next to a scene into that scene. */
 export const withTokenMoves = <T extends { id: string; x: number; y: number }, S extends { updatedAt: number; tokens?: T[] }>(
   scene: S,
-  moves: { updatedAt: number; moved: { id: string; x: number; y: number }[] } | null,
+  row: { updatedAt: number; moved: TokenMove[] } | null,
 ): S => {
-  if (!moves || moves.updatedAt <= scene.updatedAt) return scene;
-  const movedById = new Map(moves.moved.map((move) => [move.id, move]));
+  if (!row) return scene;
+  const movedById = new Map(row.moved.map((move) => [move.id, move]));
   return {
     ...scene,
-    updatedAt: moves.updatedAt,
+    updatedAt: Math.max(scene.updatedAt, row.updatedAt),
     tokens: scene.tokens?.map((token) => {
       const move = movedById.get(token.id);
-      return move ? { ...token, x: move.x, y: move.y } : token;
+      return move && isMoveOf(token, move) ? { ...token, x: move.x, y: move.y } : token;
     }),
   };
 };
