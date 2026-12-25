@@ -6,7 +6,8 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '.tmp', 'convex/_generated']),
+  // `.claude` holds agent worktrees: full copies of this repository.
+  globalIgnores(['dist', '.tmp', '.claude', 'convex/_generated']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

@@ -108,6 +108,10 @@ first deploy 0.4.15 and run
 `bunx convex run --component thumbnailWorkpool migrations:backfillPendingStartIds`.
 See the [Workpool changelog](https://github.com/get-convex/workpool/blob/main/CHANGELOG.md).
 
+Keep `@babel/core` on version 7 until `babel-plugin-react-compiler` supports Babel 8.
+With Babel 8 it skips some components without an error, including the main scene layers;
+`tests/reactCompiler.test.ts` checks for that.
+
 ### Preview Production Build
 
 ```bash

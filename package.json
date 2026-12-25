@@ -10,7 +10,7 @@
     "build": "bun run --parallel typecheck bundle && bun scripts/upload-sourcemaps.ts",
     "typecheck": "tsc -b",
     "bundle": "vite build",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "test:workshop": "bun test --parallel=4 --timeout=60000 --tsconfig-override tsconfig.app.json tests",
     "preview": "vite preview"
   },
@@ -62,7 +62,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.9",
+    "@babel/core": "^7.29.0",
     "@eslint/js": "^10.0.1",
     "@posthog/cli": "^0.20.3",
     "@rolldown/plugin-babel": "^0.3.2",
