@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { convexTest } from "convex-test";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
@@ -14,13 +14,14 @@ const modules = {
   "../convex/effects.ts": () => import("../convex/effects"),
   "../convex/thumbnails.ts": () => import("../convex/thumbnails"),
 };
-let timers: ReturnType<typeof spyOn>;
+// convex-test exposes setTimeout through an accessor, which spyOn cannot restore; assign instead.
+const realSetTimeout = globalThis.setTimeout;
 beforeEach(() => {
   process.env.EFFECT_THUMBNAILS_ENABLED = "true";
   // Execute dispatch explicitly: Bun's clock mocking does not virtualize timers.
-  timers = spyOn(globalThis, "setTimeout").mockImplementation((() => 0) as unknown as typeof setTimeout);
+  globalThis.setTimeout = (() => 0) as unknown as typeof setTimeout;
 });
-afterEach(() => { timers.mockRestore(); delete process.env.EFFECT_THUMBNAILS_ENABLED; });
+afterEach(() => { globalThis.setTimeout = realSetTimeout; delete process.env.EFFECT_THUMBNAILS_ENABLED; });
 
 async function setup() {
   const t = convexTest(schema, modules);
