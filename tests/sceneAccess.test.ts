@@ -124,7 +124,6 @@ test("guest read proof is scoped to current player, scene and token, including r
   const proof = { id: sceneId, playerId, guestToken };
   for (const caller of [t, outsider]) {
     expect((await caller.query(api.scenes.getById, proof))?._id).toBe(sceneId);
-    expect((await caller.query(api.scenes.getById, proof))?._id).toBe(sceneId);
   }
   for (const wrong of [
     { ...proof, guestToken: undefined }, { ...proof, guestToken: "short" },

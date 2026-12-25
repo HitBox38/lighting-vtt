@@ -175,7 +175,8 @@ test("scene edits share one budget per DM across scenes and report when to retry
   }
   await other.mutation(api.scenes.update, { ...base, id: otherId, creatorId: "other-dm" });
 
-  now += (await rejection(dm.mutation(api.scenes.update, base))).data.retryAfter;
+  // convex-test can run a transaction up to 1 ms ahead of the frozen clock.
+  now += (await rejection(dm.mutation(api.scenes.update, base))).data.retryAfter + 1;
   await dm.mutation(api.scenes.update, base);
 });
 
@@ -193,7 +194,7 @@ test("token moves allow steady play and limit each player separately", async () 
   // An impostor is refused before any budget is read.
   await expect(t.withIdentity({ subject: "player-two" }).mutation(api.players.moveToken, move)).rejects.toThrow("PLAYER_AUTH_REQUIRED");
   await t.withIdentity({ subject: "player-two" }).mutation(api.players.moveToken, { ...move, playerId: "p2", tokenId: "t2" });
-  now += data.retryAfter;
+  now += data.retryAfter + 1;
   await one.mutation(api.players.moveToken, move);
 });
 

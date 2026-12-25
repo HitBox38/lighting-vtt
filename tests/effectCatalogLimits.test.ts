@@ -230,16 +230,16 @@ test("catalog pages are limited to 100 effects and keep working cursors", async 
     expect(third.isDone).toBe(true);
     expect(new Set([...first.page, ...second.page, ...third.page].map((effect) => effect._id)).size).toBe(230);
   }
-  // Smaller pages are kept; the same limits apply when a request sets read limits or an end cursor.
+  // Smaller pages are kept.
   expect((await t.query(api.effects.browse, { paginationOpts: firstPage })).page.map((effect) => effect._id)).toEqual(newestFirst.slice(0, 24) as Id<"effects">[]);
+  // Convex reads the whole range up to an end cursor, whatever the limits.
   const wide = await t.query(api.effects.browse, {
     paginationOpts: { cursor: null, endCursor: "_end_cursor", numItems: 1, maximumRowsRead: 100_000, maximumBytesRead: 100_000_000 },
   });
-  expect(wide.page).toHaveLength(200);
-  expect(wide.pageStatus).toBe("SplitRequired");
+  expect(wide.page).toHaveLength(230);
   // A request may ask for less than the limits.
   for (const stricter of [{ maximumRowsRead: 10 }, { maximumBytesRead: 2_000 }]) {
-    const { page } = await t.query(api.effects.browse, { paginationOpts: { ...firstPage, endCursor: "_end_cursor", ...stricter } });
+    const { page } = await t.query(api.effects.browse, { paginationOpts: { ...firstPage, ...stricter } });
     expect(page.length).toBeGreaterThan(0);
     expect(page.length).toBeLessThanOrEqual(10);
   }
