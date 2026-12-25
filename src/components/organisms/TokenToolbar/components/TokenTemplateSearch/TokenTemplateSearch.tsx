@@ -32,8 +32,6 @@ export function TokenTemplateSearch({
 }: TokenTemplateSearchProps) {
   return (
     <Autocomplete
-      className="w-72 max-w-72"
-      inputClassName="h-8"
       value={searchQuery}
       onValueChange={onSearchChange}
       options={templates}

@@ -33,16 +33,15 @@ async function fetchDefinition(effectId: string, version: number): Promise<Effec
 }
 
 /**
- * Store access plus the two operations that need a definition before they can
- * touch the store: placing a new instance (params default from the definition)
+ * The two operations that need a definition before they can touch the store:
+ * placing a new instance (params default from the definition)
  * and re-pinning an instance to another version (params are coerced so the
  * renderer never reads a value the new version does not declare).
+ * Does not subscribe to `effects`, so callers do not re-render when one moves.
  */
 export function useEffectManager() {
-  const effects = useLightStore((state) => state.effects);
   const addEffect = useLightStore((state) => state.addEffect);
   const updateEffect = useLightStore((state) => state.updateEffect);
-  const removeEffect = useLightStore((state) => state.removeEffect);
 
   const placeEffect = useCallback(
     async (effectId: string, version: number, x: number, y: number, params?: EffectParamValues, stillValid: () => boolean = () => true): Promise<PlaceEffectResult> => {
@@ -93,12 +92,5 @@ export function useEffectManager() {
     [updateEffect],
   );
 
-  return {
-    effects,
-    addEffect,
-    updateEffect,
-    removeEffect,
-    placeEffect,
-    changeVersion,
-  };
+  return { placeEffect, changeVersion };
 }
