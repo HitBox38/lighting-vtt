@@ -68,6 +68,8 @@ const emptyPage = { ...page, results: [], status: "LoadingFirstPage" };
 
 export const useConvexAuth = () => auth;
 export const useQuery = (query: Query, args: Args | "skip" = {}) => args === "skip" ? undefined : answer(query, args);
+export const useQueries = (requests: Record<string, { query: Query; args: Args }>) =>
+  Object.fromEntries(Object.entries(requests).map(([key, { query, args }]) => [key, answer(query, args)]));
 export const usePaginatedQuery = (_query: Query, args: Args | "skip") => args === "skip" ? emptyPage : page;
 export const useMutation = () => succeed;
 export const useAction = useMutation;
