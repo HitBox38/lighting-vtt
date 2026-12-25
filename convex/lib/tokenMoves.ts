@@ -2,7 +2,7 @@ import { compareValues } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { isMoveOf, withTokenMoves } from "../../shared/index";
+import { isMoveOf } from "../../shared/index";
 
 const FOLD_DELAY_MS = 5 * 60_000;
 /** Autosave sends an edit 2 seconds after it was made, so a save sooner than that is no answer to the player's move. */
@@ -39,23 +39,30 @@ export function keepUnseenMoves<T extends { id: string; x: number; y: number }>(
   });
 }
 
-/** Saves positions without rewriting the scene, which would send all of it to everyone at the table again. */
+/**
+ * Saves where `tokens` stand, without rewriting the scene, which would send all of it to everyone at the table again.
+ * `replaced` is the spot that a player's move left.
+ */
 export async function saveTokenMoves(
   ctx: MutationCtx,
   scene: Doc<"scenes">,
   row: Doc<"tokenMoves"> | null,
-  moves: Pick<Doc<"tokenMoves">["moved"][number], "id" | "x" | "y" | "replaced">[],
+  tokens: NonNullable<Doc<"scenes">["tokens"]>,
+  replaced?: { id: string; x: number; y: number },
 ) {
   const updatedAt = nextUpdatedAt(scene, row);
-  const moved = (scene.tokens ?? []).flatMap((token) => {
-    const move = moves.find(({ id }) => id === token.id) ?? row?.moved.find((earlier) => isMoveOf(token, earlier));
-    return move ? [{ ...move, from: { x: token.x, y: token.y }, hidden: token.hidden }] : [];
-  });
   if (!splitTokenMoves()) {
-    await ctx.db.patch(scene._id, { tokens: withTokenMoves(scene, { updatedAt, moved }).tokens, updatedAt });
+    await ctx.db.patch(scene._id, { tokens, updatedAt });
     if (row?.moved.length) await ctx.db.patch(row._id, { moved: [] });
     return;
   }
+  const moved = (scene.tokens ?? []).flatMap((stored, index) => {
+    const { id, x, y } = tokens[index];
+    const earlier = row?.moved.find((move) => isMoveOf(stored, move) && move.x === x && move.y === y);
+    const left = replaced?.id === id ? { x: replaced.x, y: replaced.y, at: Date.now() } : earlier?.replaced;
+    if (!left && x === stored.x && y === stored.y) return [];
+    return [{ id, x, y, from: { x: stored.x, y: stored.y }, hidden: stored.hidden, replaced: left }];
+  });
   // A job that is this late was lost, for example while an older version was deployed.
   const hasJob = row && row.moved.length > 0 && updatedAt - row.startedAt < 2 * FOLD_DELAY_MS;
   const startedAt = hasJob ? row.startedAt : updatedAt;

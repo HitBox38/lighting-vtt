@@ -122,8 +122,8 @@ export const update = mutation({
     const tokens = keepUnseenMoves(repairTokenPositions(args.tokens), row);
     if (splitTokenMoves() && onlyPositionsDiffer(scene, { ...args, tokens })) {
       const current = withTokenMoves(scene, row).tokens ?? [];
-      const moves = tokens.filter(({ x, y }, index) => x !== current[index].x || y !== current[index].y);
-      if (moves.length > 0) await saveTokenMoves(ctx, scene, row, moves.map(({ id, x, y }) => ({ id, x, y })));
+      const moved = tokens.some(({ x, y }, index) => x !== current[index].x || y !== current[index].y);
+      if (moved) await saveTokenMoves(ctx, scene, row, tokens);
       return null;
     }
 

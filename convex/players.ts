@@ -495,8 +495,10 @@ export const moveToken = mutation({
     await limitSceneActivity(ctx, "tableMoves", scene.creatorId);
 
     const row = await findTokenMoves(ctx, args.sceneId);
-    const { x, y } = withTokenMoves(scene, row).tokens?.find((token) => token.id === args.tokenId) ?? movable;
-    await saveTokenMoves(ctx, scene, row, [{ id: args.tokenId, x: args.x, y: args.y, replaced: { x, y, at: Date.now() } }]);
+    const current = withTokenMoves(scene, row).tokens ?? [];
+    const moving = (scene.tokens ?? []).indexOf(movable);
+    const next = current.map((token, index) => index === moving ? { ...token, x: args.x, y: args.y } : token);
+    await saveTokenMoves(ctx, scene, row, next, current[moving]);
     return null;
   },
 });

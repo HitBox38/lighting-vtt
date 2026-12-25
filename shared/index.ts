@@ -187,13 +187,12 @@ export const withTokenMoves = <T extends { id: string; x: number; y: number }, S
   row: { updatedAt: number; moved: TokenMove[] } | null,
 ): S => {
   if (!row) return scene;
-  const movedById = new Map(row.moved.map((move) => [move.id, move]));
   return {
     ...scene,
     updatedAt: Math.max(scene.updatedAt, row.updatedAt),
     tokens: scene.tokens?.map((token) => {
-      const move = movedById.get(token.id);
-      return move && isMoveOf(token, move) ? { ...token, x: move.x, y: move.y } : token;
+      const move = row.moved.find((candidate) => isMoveOf(token, candidate));
+      return move ? { ...token, x: move.x, y: move.y } : token;
     }),
   };
 };
