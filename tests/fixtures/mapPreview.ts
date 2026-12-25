@@ -11,6 +11,8 @@ let scene: Record<string, unknown> = {};
 let canvas: GameCanvasProps | undefined;
 mock.module("react-router-dom", () => ({ useSearchParams: () => [new URLSearchParams(address)] }));
 mock.module("@posthog/react", () => ({ usePostHog: () => ({ capture: nothing }) }));
+mock.module("sonner", () => ({ toast: nothing }));
+mock.module("../../src/lib/convex", () => ({ convexClient: {} }));
 mock.module("../../src/lib/hooks/useSceneQuery", () => ({ useSceneQuery: () => scene }));
 mock.module("../../src/components/templates/GameCanvas", () => ({ GameCanvas: (props: GameCanvasProps) => { canvas = props; return null; } }));
 mock.module("../../src/components/organisms/RemotePlayerHud", () => ({ RemotePlayerHud: () => null }));
