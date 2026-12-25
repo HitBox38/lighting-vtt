@@ -9,10 +9,13 @@ import { usePlayerTokenPositions } from "@/pages/ScenePage/hooks/usePlayerTokenP
 import { useSceneAnalytics } from "@/pages/ScenePage/hooks/useSceneAnalytics";
 import { useSceneParams } from "@/pages/ScenePage/hooks/useSceneParams";
 import { useSyncedSceneState } from "@/pages/ScenePage/hooks/useSyncedSceneState";
+import { useLightStore } from "@/stores/lightStore/lightStore";
 
 export function ScenePage() {
   const { isGM, sceneId, remotePlayerId, isRemotePlayer, effectiveIsGM } = useSceneParams();
-  const scene = useSceneQuery(sceneId, remotePlayerId);
+  // The light store takes the presets when it loads a scene and keeps them, also when "Back to scenes" leads from here to the DM's page.
+  const presetsLoaded = useLightStore((state) => state.sceneId === sceneId && state.creatorId !== null);
+  const scene = useSceneQuery(sceneId, remotePlayerId, !isRemotePlayer && !presetsLoaded);
   const isSceneCreator = scene?.isCreator === true;
   const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId);
 

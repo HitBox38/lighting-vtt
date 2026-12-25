@@ -57,6 +57,7 @@ test("sample data has the shape the real queries declare", async () => {
   const known = { effectId: "effect-0", version: 1 };
   const samples: Array<[query: unknown, reference: FunctionReference<"query">, args: Record<string, unknown>]> = [
     [scenes.getById, api.scenes.getById, { id: "preview" }],
+    [scenes.getPresets, api.scenes.getPresets, { id: "preview" }],
     [scenes.getByCreatorId, api.scenes.getByCreatorId, { creatorId: "preview-user" }],
     [players.getDmLastSeen, api.players.getDmLastSeen, { sceneId: "preview" }],
     [players.getSceneByInviteCode, api.players.getSceneByInviteCode, { inviteCode: "previewinvite" }],

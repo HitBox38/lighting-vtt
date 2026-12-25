@@ -39,6 +39,7 @@ const version = (effectId: unknown, number: unknown) => {
 
 const queries: Record<string, (args: Args) => unknown> = {
   "scenes:getById": () => ({ ...scene, isCreator: true }),
+  "scenes:getPresets": () => scene.presets,
   "scenes:getByCreatorId": () => [scene],
   "players:getDmLastSeen": () => now,
   "players:getSceneByInviteCode": ({ inviteCode }) => inviteCode === scene.inviteCode ? { _id: scene._id, name: scene.name, dmOnline: true, alreadyJoined: false } : null,

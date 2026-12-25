@@ -42,6 +42,8 @@ export const getById = query({
     guestToken: v.optional(v.string()),
     /** False when the caller also reads `players.getTokenMoves`, so a move does not send the scene again. */
     positions: v.optional(v.literal(false)),
+    /** False when the caller reads `getPresets` once instead, so a change does not send every preset again. */
+    presets: v.optional(v.literal(false)),
   },
   returns: v.union(creatorSceneValidator, playerSceneValidator, v.null()),
   handler: async (ctx, args) => {
@@ -49,8 +51,18 @@ export const getById = query({
     if (!stored || !await canReadScene(ctx, stored, args)) return null;
     const scene = args.positions === false ? stored : withTokenMoves(stored, await findTokenMoves(ctx, args.id));
     return scene.creatorId === await getCurrentUserIdOrNull(ctx)
-      ? { ...scene, isCreator: true as const }
+      ? { ...scene, ...(args.presets === false ? { presets: [] } : {}), isCreator: true as const }
       : toPlayerScene(scene);
+  },
+});
+
+/** The creator's presets; empty for everyone else. */
+export const getPresets = query({
+  args: { id: v.id("scenes") },
+  returns: v.array(presetValidator),
+  handler: async (ctx, args) => {
+    const scene = await ctx.db.get(args.id);
+    return scene && scene.creatorId === await getCurrentUserIdOrNull(ctx) ? scene.presets : [];
   },
 });
 
