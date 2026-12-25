@@ -10,7 +10,7 @@ type Args = Record<string, unknown>;
 
 const now = Date.now();
 const effects = EFFECT_STARTERS.map((starter, index) => ({
-  _id: `effect-${index}`, _creationTime: now, name: starter.name, description: starter.description, kind: starter.kind,
+  _id: `effect-${index}`, _creationTime: now, name: starter.name, description: starter.description, kind: starter.kind, category: starter.category,
   latestVersion: 1, authorId: "preview-user", visibility: "public", createdAt: now, updatedAt: now,
 }));
 const template = (id: string, name: string, borderColor: string) => ({ id, name, borderColor, imageKey: id, imageUrl: "/landing/temple-player-800.webp" });
@@ -31,6 +31,7 @@ const scene = {
   players: [{ id: "player", playerName: "Sam", characterName: "Hero", tokenInstanceIds: ["hero-1"], joinedAt: now }],
   activePlayerIds: ["player"],
 };
+const bookmark = { _id: "bookmark", sceneId: scene._id, playerId: "player", sceneName: scene.name, playerName: "Sam", characterName: "Hero", savedAt: now, dmOnline: true };
 const version = (effectId: unknown, number: unknown) => {
   const index = effects.findIndex((effect) => effect._id === effectId);
   return index < 0 ? null : { ...EFFECT_STARTERS[index], effectId, version: number };
@@ -40,6 +41,11 @@ const queries: Record<string, (args: Args) => unknown> = {
   "scenes:getById": () => scene,
   "scenes:getByCreatorId": () => [scene],
   "players:getDmLastSeen": () => now,
+  "players:getSceneByInviteCode": ({ inviteCode }) => inviteCode === scene.inviteCode ? { _id: scene._id, name: scene.name, dmOnline: true, alreadyJoined: false } : null,
+  "players:getPlayerBookmarks": () => [bookmark],
+  // The library reads these two instead once #82 is merged.
+  "players:listPlayerBookmarks": () => [bookmark],
+  "players:getBookmarkPresence": () => [{ sceneId: scene._id, lastSeen: now, onlineForMs: 3_600_000 }],
   "effects:getEffect": ({ effectId }) => effects.find((effect) => effect._id === effectId) ?? null,
   "effects:getVersion": ({ effectId, version: number }) => version(effectId, number),
   "effects:getVersions": ({ refs }) => (refs as Array<{ effectId: string; version: number }>).map((ref) => version(ref.effectId, ref.version)),

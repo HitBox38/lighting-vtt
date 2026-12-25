@@ -115,7 +115,7 @@ bun run preview
 ### Screenshots without a backend
 
 ```bash
-node scripts/preview/shot.mjs home scene scene@390x844 library@1440x900@light
+node scripts/preview/shot.mjs home scene join scene@390x844 library@1440x900@light
 ```
 
 This serves the app with sample data in place of Clerk and Convex, screenshots every

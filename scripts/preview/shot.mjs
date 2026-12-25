@@ -14,13 +14,14 @@ import { startPreview } from "./serve.mjs";
 const GPU_FLAGS = ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"];
 const PARALLEL_PAGES = 4;
 
-const SHORTCUTS = { home: "", scene: "scene?id=preview" };
+const SHORTCUTS = { home: "", scene: "scene?id=preview", join: "join/previewinvite" };
 
 function parseJob(spec) {
-  const [route, ...options] = spec.split("@");
+  const [path, ...options] = spec.split("@");
+  const route = path.replace(/^\/+/, "");
   const size = options.find((option) => /^\d+x\d+$/.test(option)) ?? "1440x900";
   const [width, height] = size.split("x").map(Number);
-  return { route: `/${SHORTCUTS[route] ?? route}`, viewport: { width, height }, theme: options.includes("light") ? "light" : "dark", name: spec.replace(/[^\w-]+/g, "-") };
+  return { route: `/${SHORTCUTS[route] ?? route}`, viewport: { width, height }, theme: options.includes("light") ? "light" : "dark", name: spec.replace(/^\/+/, "").replace(/[^\w-]+/g, "-") || "home" };
 }
 
 /**
