@@ -9,13 +9,16 @@ const HOT_COMPONENTS = [
   "components/templates/GameCanvas/GameCanvas.tsx",
   "components/organisms/EffectLayer/EffectLayer.tsx",
   "components/organisms/LightingLayer/LightingLayer.tsx",
+  "components/organisms/LightControls/LightControls.tsx",
+  "components/organisms/LightControls/components/LightHandleSet/LightHandleSet.tsx",
+  "components/organisms/LightControls/hooks/useLightDrag.ts",
   "components/organisms/MirrorLayer/MirrorLayer.tsx",
   "components/organisms/TokenLayer/TokenLayer.tsx",
 ];
 
 test.each(HOT_COMPONENTS)("React Compiler memoizes %s", async (file) => {
   const filename = resolve(import.meta.dir, "../src", file);
-  const name = file.split("/").at(-1)!.replace(".tsx", "");
+  const name = file.split("/").at(-1)!.replace(/\.tsx?$/, "");
   const events: Array<{ kind: string; fnName?: string | null }> = [];
   transformSync(await Bun.file(filename).text(), {
     filename,
