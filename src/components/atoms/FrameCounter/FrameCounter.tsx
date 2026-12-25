@@ -56,17 +56,18 @@ export function FrameCounter({ appRef }: Props) {
     const handleTick = () => {
       totalFrames += 1;
       windowFrames += 1;
-      const now = performance.now();
-      const elapsed = now - lastSample;
-      if (elapsed >= SAMPLE_INTERVAL_MS) {
-        setStats({ fps: Math.round((windowFrames * 1000) / elapsed), frames: totalFrames });
-        windowFrames = 0;
-        lastSample = now;
-      }
     };
+    // Sampled on a timer because the ticker stops while the scene is idle.
+    const sampler = setInterval(() => {
+      const now = performance.now();
+      setStats({ fps: Math.round((windowFrames * 1000) / (now - lastSample)), frames: totalFrames });
+      windowFrames = 0;
+      lastSample = now;
+    }, SAMPLE_INTERVAL_MS);
 
     app.ticker.add(handleTick);
     return () => {
+      clearInterval(sampler);
       app.ticker.remove(handleTick);
     };
   }, [app, isDev]);
