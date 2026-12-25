@@ -244,6 +244,17 @@ After published-target jobs exist, rollback must retain this additive schema and
 target-aware reads; old code assumes one job per effect. Disable generation to
 pause jobs and roll forward with a fix instead of redeploying that old code.
 
+### Saving token moves separately
+
+With `SPLIT_TOKEN_MOVES=true` in a Convex deployment, token moves are stored next
+to the scene (`tokenMoves`), so a move no longer sends the whole scene to everyone
+at the table. A job writes them into the scene after 5 minutes. Without the
+variable, every move is written into the scene directly.
+
+It can be switched on and off at any time, also during a game. To deploy a version
+without `tokenMoves` after it was on, first remove the variable and wait 5 minutes.
+Otherwise that version shows tokens where they were up to 5 minutes earlier.
+
 ## Project Structure
 
 ```
