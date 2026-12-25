@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { Ticker } from "pixi.js";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   useUser,
@@ -44,6 +45,8 @@ import {
   defaultParamValues,
   EFFECT_CATEGORIES,
   effectCategorySchema,
+  type EffectDefinition,
+  type EffectParamValues,
 } from "@shared/effects";
 import { EffectLibraryPresenter } from "./helpers";
 import { EffectPreview } from "@/components/organisms/EffectPreview/EffectPreview";
@@ -68,11 +71,36 @@ interface ShaderHoverPreviewState {
   target: HTMLElement;
 }
 
+interface LiveShaderPreview {
+  definition: EffectDefinition;
+  params: EffectParamValues;
+  /** Counts hovers, so that every hover starts the effect from the beginning. */
+  hover: number;
+  /** The hover that created this renderer. */
+  renderer: number;
+}
+
+/** A parked renderer keeps a WebGL context and its compiled shaders, so it is freed after this long. */
+const PARKED_PREVIEW_MS = 30_000;
+
+/**
+ * Creating a renderer takes far longer than drawing an effect, so one live preview
+ * moves from card to card. Off the page it is not visible, which stops its ticker.
+ */
 function ShaderHoverPreviewPortal({
   preview,
 }: {
   preview: ShaderHoverPreviewState | null;
 }) {
+  const [host] = useState(() => {
+    const element = document.createElement("span");
+    element.className =
+      "pointer-events-none absolute inset-0 z-10 overflow-hidden bg-stone-950 [contain:paint]";
+    return element;
+  });
+  const [live, setLive] = useState<LiveShaderPreview | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [startedRenderers, setStartedRenderers] = useState(0);
   const versionDoc = useQuery(
     api.effects.getVersion,
     preview
@@ -83,32 +111,73 @@ function ShaderHoverPreviewPortal({
     if (!versionDoc || versionDoc.kind !== "shader") return null;
     return versionDocToDefinition(versionDoc);
   }, [versionDoc]);
-  const params = useMemo(
-    () => (definition ? defaultParamValues(definition.params) : null),
-    [definition],
-  );
-
-  if (!preview || !preview.target.isConnected || !definition || !params) {
-    return null;
+  if (definition && definition !== live?.definition) {
+    const hover = (live?.hover ?? 0) + 1;
+    setLive({
+      definition,
+      params: defaultParamValues(definition.params),
+      hover,
+      renderer: live && !failed ? live.renderer : hover,
+    });
+    setFailed(false);
+  } else if (!definition && live && failed) {
+    // A lost context or a broken shader is not worth keeping; the next hover starts clean.
+    setLive(null);
+    setFailed(false);
   }
 
+  const target = definition ? preview?.target : undefined;
+  // Not a layout effect: the preview must have taken the new effect before it is on the new card.
+  useEffect(() => {
+    if (!target?.isConnected) return;
+    // The canvas still holds the last frame of the previous card's effect.
+    host.classList.add("invisible");
+    target.appendChild(host);
+    return () => host.remove();
+  }, [host, target, definition]);
+
+  const parked = live !== null && !target;
+  useEffect(() => {
+    if (!parked) return;
+    const timer = setTimeout(() => setLive(null), PARKED_PREVIEW_MS);
+    return () => clearTimeout(timer);
+  }, [parked]);
+  // While any renderer exists, Pixi's shared ticker asks for every animation frame, even with
+  // nothing to draw. A new renderer starts it again, so this also runs when one has started.
+  useEffect(() => {
+    if (!parked || !Ticker.system.started) return;
+    Ticker.system.stop();
+    return () => Ticker.system.start();
+  }, [parked, startedRenderers]);
+
+  if (!live) return null;
+  const reveal = () => host.classList.remove("invisible");
+
   return createPortal(
-    <span className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-stone-950 [contain:paint]">
+    <>
       <EffectPreview
-        key={`${preview.effectId}:${preview.version}`}
-        definition={definition}
-        params={params}
+        key={live.renderer}
+        definition={live.definition}
+        params={live.params}
+        restart={live.hover}
         paused={false}
         enabled
         environment="grid"
         className="h-full w-full [&>canvas]:!h-full [&>canvas]:!max-h-full [&>canvas]:!max-w-full [&>canvas]:!object-cover [&>canvas]:!w-full"
         radiusFraction={0.44}
+        onBackend={() => setStartedRenderers((count) => count + 1)}
+        onShaderFrame={reveal}
+        onCompiled={(result) => setFailed(result.status === "error")}
+        onUnavailable={() => {
+          setFailed(true);
+          reveal();
+        }}
       />
       <span className="sr-only">
-        Live shader hover preview for {preview.name}
+        Live shader hover preview for {live.definition.name}
       </span>
-    </span>,
-    preview.target,
+    </>,
+    host,
   );
 }
 

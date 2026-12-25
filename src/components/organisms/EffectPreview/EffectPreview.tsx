@@ -64,6 +64,8 @@ interface Props {
   onCompiled?: (result: CompiledEffect, backend: EffectBackend) => void;
   /** Fires after every script run, including failures. */
   onScript?: (result: ScriptPreviewResult) => void;
+  /** Fires with every frame that shows the shader in `definition`, not the one it replaced. */
+  onShaderFrame?: () => void;
   /** Fires once the renderer exists so the caller can show a backend badge. */
   onUnavailable?: (message: string) => void;
   onBackend?: (backend: EffectBackend) => void;
@@ -260,6 +262,9 @@ interface Stage {
   handle: EffectShaderHandle | null;
   programKey: string | null;
   ownedProgramKeys: Set<string>;
+  wantedProgramKey: string | null;
+  /** False from a change of shader until its compile result is on the stage. */
+  shaderCurrent: boolean;
   fallbackStatus: "compiling" | "missing-program" | "error";
   fallbackRadius: number | null;
   startedAt: number;
@@ -374,6 +379,7 @@ export function EffectPreview({
   sample,
   onCompiled,
   onScript,
+  onShaderFrame,
   onBackend,
   onUnavailable,
   radiusFraction = DEFAULT_RADIUS_FRACTION,
@@ -390,15 +396,17 @@ export function EffectPreview({
   } | null>(null);
   const onCompiledRef = useRef(onCompiled);
   const onScriptRef = useRef(onScript);
+  const onShaderFrameRef = useRef(onShaderFrame);
   const onBackendRef = useRef(onBackend);
   const onUnavailableRef = useRef(onUnavailable);
   useLayoutEffect(() => {
     environmentRef.current = environment;
     onCompiledRef.current = onCompiled;
     onScriptRef.current = onScript;
+    onShaderFrameRef.current = onShaderFrame;
     onBackendRef.current = onBackend;
     onUnavailableRef.current = onUnavailable;
-  }, [environment, onCompiled, onScript, onBackend, onUnavailable]);
+  }, [environment, onCompiled, onScript, onShaderFrame, onBackend, onUnavailable]);
   const isScript = definition?.kind === "script";
   const clockRef = useRef({ seconds: 0, last: 0 });
   useEffect(() => {
@@ -525,6 +533,8 @@ export function EffectPreview({
         handle: null,
         programKey: null,
         ownedProgramKeys: new Set(),
+        wantedProgramKey: null,
+        shaderCurrent: false,
         fallbackStatus: "compiling",
         fallbackRadius: null,
         startedAt: performance.now(),
@@ -624,6 +634,7 @@ export function EffectPreview({
     }
     const key = `${previewCacheKey(definition, stage.backend)}:${stage.scriptModuleId}`;
     stage.ownedProgramKeys.add(key);
+    stage.wantedProgramKey = key;
     let cancelled = false;
 
     void effectRegistry.get(key, stage.renderer, definition).then((result) => {
@@ -742,6 +753,7 @@ export function EffectPreview({
       programKey = compiled.key;
     }
 
+    stage.shaderCurrent = compiled !== null && compiled.key === stage.wantedProgramKey;
     if (stage.programKey !== programKey) {
       dropMesh(stage);
       if (program) {
@@ -789,6 +801,7 @@ export function EffectPreview({
         clock.seconds += Math.min(0.1, (now - clock.last) / 1000);
       clock.last = now;
       const seconds = clock.seconds;
+      if (stage.shaderCurrent) onShaderFrameRef.current?.();
       if (stage.mesh) stage.mesh.visible = enabled;
       stage.fallback.visible = enabled && !isScript && !stage.mesh;
       stage.scriptLayer.visible = enabled && isScript;
