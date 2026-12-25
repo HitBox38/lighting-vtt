@@ -76,8 +76,10 @@ export async function compressImage(file: File): Promise<File> {
 /** Longest side of a library card picture: a card is about 336 CSS pixels wide. */
 const THUMBNAIL_SIZE = 640;
 
-/** A small still picture of a map. Throws or returns null when this browser cannot make one. */
-export async function createThumbnail(source: Blob | ImageBitmap | HTMLImageElement): Promise<File | null> {
+/** A small still picture of a map, with the map's own size. Throws or returns null when this browser cannot make one. */
+export async function createThumbnail(
+  source: Blob | ImageBitmap | HTMLImageElement,
+): Promise<{ file: File; mapWidth: number; mapHeight: number } | null> {
   const map = source instanceof Blob ? await createImageBitmap(source) : source;
   let small: ImageBitmap | undefined;
   try {
@@ -89,7 +91,11 @@ export async function createThumbnail(source: Blob | ImageBitmap | HTMLImageElem
     // Safari cannot encode WebP.
     const blob = await drawToBlob(small, width, height, "image/webp", 0.8)
       ?? await drawToBlob(small, width, height, "image/jpeg", 0.8);
-    return blob && new File([blob], `thumbnail.${blob.type.slice("image/".length)}`, { type: blob.type });
+    return blob && {
+      file: new File([blob], `thumbnail.${blob.type.slice("image/".length)}`, { type: blob.type }),
+      mapWidth: map.width,
+      mapHeight: map.height,
+    };
   } finally {
     small?.close();
     if (map !== source) (map as ImageBitmap).close();

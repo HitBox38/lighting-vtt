@@ -59,12 +59,12 @@ test("thumbnails keep the map's shape, never enlarge it, and fall back to JPEG w
   for (const [name, value] of Object.entries(fakes)) Object.defineProperty(globalThis, name, { configurable: true, value });
   try {
     const make = (width: number, height: number) => createThumbnail({ width, height } as ImageBitmap);
-    expect((await make(4096, 2048))!.type).toBe("image/webp");
+    expect(await make(4096, 2048)).toMatchObject({ file: { type: "image/webp" }, mapWidth: 4096, mapHeight: 2048 });
     await make(1000, 4000);
     await make(300, 200);
     expect(drawn).toEqual([[640, 320], [160, 640], [300, 200]]);
     canEncodeWebp = false;
-    expect(await make(4096, 4096)).toMatchObject({ type: "image/jpeg", name: "thumbnail.jpeg" });
+    expect(await make(4096, 4096)).toMatchObject({ file: { type: "image/jpeg", name: "thumbnail.jpeg" } });
     const blocked = spyOn(canvas, "toBlob").mockImplementation(() => { throw new DOMException("Tainted", "SecurityError"); });
     await expect(make(10, 10)).rejects.toThrow("Tainted");
     blocked.mockRestore();

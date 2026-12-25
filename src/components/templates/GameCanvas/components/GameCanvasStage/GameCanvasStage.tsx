@@ -1,11 +1,7 @@
 import { Application } from "@pixi/react";
-import type {
-  Container as PixiContainer,
-  Sprite as PixiSprite,
-  Texture as PixiTexture,
-} from "pixi.js";
+import type { Container as PixiContainer, Texture as PixiTexture } from "pixi.js";
 import type { Application as PixiApplication } from "pixi.js";
-import type { RefObject } from "react";
+import type { Ref } from "react";
 
 import { EffectControls } from "@/components/organisms/EffectControls";
 import { SelectionOutline } from "@/components/organisms/EffectWorkshop/SelectionOutline";
@@ -16,17 +12,20 @@ import { MirrorControls } from "@/components/organisms/MirrorControls";
 import { MirrorLayer } from "@/components/organisms/MirrorLayer";
 import { TokenControls } from "@/components/organisms/TokenControls";
 import { TokenLayer } from "@/components/organisms/TokenLayer";
+import type { MapPreview } from "@/components/templates/GameCanvas/types";
 import type { EffectContextMenuState } from "@/components/molecules/EffectContextMenu/types";
 import type { LightContextMenuState } from "@/components/molecules/LightContextMenu/types";
 import type { MirrorContextMenuState } from "@/components/molecules/MirrorContextMenu/types";
 import type { TokenContextMenuState } from "@/components/molecules/TokenContextMenu/types";
 
+import { MapPreviewSprite } from "./MapPreviewSprite";
+
 interface GameCanvasStageProps {
   viewportSize: { width: number; height: number };
   mapTexture: PixiTexture | null;
+  mapPreview: MapPreview | null;
   isGM: boolean;
-  containerRef: RefObject<PixiContainer | null>;
-  spriteRef: RefObject<PixiSprite | null>;
+  containerRef: Ref<PixiContainer>;
   onAppInit: (app: PixiApplication) => void;
   sizeEditTokenId: string | null;
   onCloseSizeEdit: () => void;
@@ -46,9 +45,9 @@ interface GameCanvasStageProps {
 export function GameCanvasStage({
   viewportSize,
   mapTexture,
+  mapPreview,
   isGM,
   containerRef,
-  spriteRef,
   onAppInit,
   sizeEditTokenId,
   onCloseSizeEdit,
@@ -64,8 +63,7 @@ export function GameCanvasStage({
   allowedTokenIds,
   onRemoteTokenMove,
 }: GameCanvasStageProps) {
-  const lightingWidth = mapTexture?.width ?? viewportSize.width;
-  const lightingHeight = mapTexture?.height ?? viewportSize.height;
+  const { width: lightingWidth, height: lightingHeight } = mapTexture ?? mapPreview ?? viewportSize;
   const resolution =
     typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
 
@@ -82,7 +80,9 @@ export function GameCanvasStage({
     >
       <pixiContainer ref={containerRef}>
         {mapTexture ? (
-          <pixiSprite ref={spriteRef} texture={mapTexture} />
+          <pixiSprite texture={mapTexture} />
+        ) : mapPreview ? (
+          <MapPreviewSprite {...mapPreview} />
         ) : null}
         <LightingLayer
           width={lightingWidth}

@@ -40,7 +40,7 @@ mock.module("../../src/lib/analytics", () => ({ ANALYTICS_EVENTS: {}, errorCateg
 mock.module("../../src/lib/afterPageLoad", () => ({ afterPageLoad: (run: () => void) => { pageLoaded = run; return () => { pageLoaded = () => {}; }; } }));
 mock.module("../../src/utils/compressImage", () => ({
   prepareImageUploads: async (files: File[]) => files,
-  createThumbnail: async () => new File(["small"], "thumbnail.webp", { type: "image/webp" }),
+  createThumbnail: async () => ({ file: new File(["small"], "thumbnail.webp", { type: "image/webp" }), mapWidth: 4096, mapHeight: 2048 }),
 }));
 globalThis.fetch = (async (_url: string, init: RequestInit) => {
   deleted.push(JSON.parse(init.body as string).key);
@@ -77,7 +77,7 @@ form.discardThumbnail();
 assert.deepEqual(saved, []);
 attached.thumbnail.land();
 await settle();
-assert.deepEqual(saved.splice(0), ["new-scene https://files.invalid/thumbnail-1"]);
+assert.deepEqual(saved.splice(0), ["new-scene https://files.invalid/thumbnail-1#4096x2048"]);
 assert.deepEqual(deleted, []);
 
 // A failed thumbnail leaves the map upload as it was, and the scene without one.
@@ -128,7 +128,7 @@ await open("old-scene");
 assert.equal(thumbnails.length, before + 1);
 thumbnails.at(-1)!.land();
 await settle();
-assert.deepEqual(saved, [`old-scene https://files.invalid/thumbnail-${before + 1}`]);
+assert.deepEqual(saved, [`old-scene https://files.invalid/thumbnail-${before + 1}#4096x2048`]);
 assert.deepEqual(deleted, []);
 // Another tab was first: this file is a duplicate.
 saveAccepted = false;

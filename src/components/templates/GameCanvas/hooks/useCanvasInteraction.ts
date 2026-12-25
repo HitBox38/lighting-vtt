@@ -1,10 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Application as PixiApplication,
   Container as PixiContainer,
   FederatedPointerEvent,
-  Sprite as PixiSprite,
-  Texture as PixiTexture,
 } from "pixi.js";
 import { usePostHog } from "@posthog/react";
 
@@ -23,14 +21,15 @@ export function useCanvasInteraction({
   viewportSize,
 }: {
   isGM: boolean;
-  mapTexture: PixiTexture | null;
+  /** The map, or the size it will have while only its preview is on screen. */
+  mapTexture: { width: number; height: number } | null;
   viewportSize: { width: number; height: number };
 }) {
   const posthog = usePostHog();
   const { placementTemplateId, addTokenInstance } = useTokenManager();
   const appRef = useRef<PixiApplication | null>(null);
   const containerRef = useRef<PixiContainer | null>(null);
-  const spriteRef = useRef<PixiSprite | null>(null);
+  const [containerMounted, setContainerMounted] = useState(false);
   const cleanupRef = useRef<(() => void) | null>(null);
   const isGMRef = useRef(isGM);
   const posthogRef = useRef(posthog);
@@ -54,15 +53,17 @@ export function useCanvasInteraction({
     addTokenInstanceRef.current = addTokenInstance;
   });
 
+  const attachContainer = useCallback((container: PixiContainer | null) => {
+    containerRef.current = container;
+    setContainerMounted(container !== null);
+  }, []);
+
+  // Depends on the size, not the texture: replacing the preview must not undo the user's pan.
+  const mapWidth = mapTexture?.width;
+  const mapHeight = mapTexture?.height;
   useEffect(() => {
     const container = containerRef.current;
-    const sprite = spriteRef.current;
-    if (!container || !sprite || !mapTexture) {
-      return;
-    }
-    const mapWidth = mapTexture.width;
-    const mapHeight = mapTexture.height;
-    if (!mapWidth || !mapHeight) {
+    if (!containerMounted || !container || !mapWidth || !mapHeight) {
       return;
     }
     if (!isGM && viewportSize.width < 1024) {
@@ -72,7 +73,7 @@ export function useCanvasInteraction({
       (viewportSize.width - mapWidth * container.scale.x) / 2,
       (viewportSize.height - mapHeight * container.scale.y) / 2,
     );
-  }, [isGM, mapTexture, viewportSize.height, viewportSize.width]);
+  }, [containerMounted, isGM, mapWidth, mapHeight, viewportSize.height, viewportSize.width]);
 
   const clampPlayerScale = (scale: number) => {
     const texture = mapTextureRef.current;
@@ -249,7 +250,7 @@ export function useCanvasInteraction({
   return {
     appRef,
     containerRef,
-    spriteRef,
+    attachContainer,
     getViewportCenterWorld,
     fitMap,
     zoomMap,
