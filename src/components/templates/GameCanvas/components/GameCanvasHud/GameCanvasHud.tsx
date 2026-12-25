@@ -27,7 +27,7 @@ export function GameCanvasHud({ sceneId }: { sceneId?: string | null }) {
     <div className="pointer-events-none absolute inset-x-0 top-3 z-40 px-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="workshop-panel pointer-events-auto flex min-w-0 w-fit items-center gap-1 p-1.5">
-          <Button asChild size="icon" variant="ghost">
+          <Button asChild size="icon-sm" variant="ghost">
             <Link to="/library" aria-label="Back to scenes">
               <ArrowLeft className="size-4" />
             </Link>
@@ -89,36 +89,40 @@ export function GameCanvasHud({ sceneId }: { sceneId?: string | null }) {
                 <span className="hidden sm:inline">Tokens</span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-96">
-              <h2 className="mb-3 font-semibold">Tokens</h2>
+            <PopoverContent sideOffset={14} className="w-96">
               <TokenToolbar />
             </PopoverContent>
           </Popover>
         </div>
         <div className="pointer-events-auto flex justify-end">
-          <div className="hidden 2xl:flex items-center gap-2">
+          <div className="workshop-panel hidden items-center gap-1 p-1.5 2xl:flex">
             <PlayerViewToolbar />
             {sceneId ? <PlayersSheet sceneId={sceneId} /> : null}
             <FeedbackButton surface="dm_controls" />
             <UserToolbar />
           </div>
           <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                className="workshop-panel 2xl:hidden"
-                size="icon"
-                variant="outline"
-                aria-label="Session controls"
-              >
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-80 space-y-3">
-              <p className="workshop-eyebrow">Session controls</p>
-              <PlayerViewToolbar />
-              {sceneId ? <PlayersSheet sceneId={sceneId} /> : null}
-              <FeedbackButton surface="dm_controls" />
-              <UserToolbar />
+            <div className="workshop-panel p-1.5 2xl:hidden">
+              <PopoverTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Session controls"
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </PopoverTrigger>
+            </div>
+            <PopoverContent align="end" sideOffset={14} className="w-64">
+              <p className="workshop-eyebrow mb-2">Session controls</p>
+              <div className="-mx-2 flex flex-col *:justify-start">
+                <PlayerViewToolbar />
+                {sceneId ? <PlayersSheet sceneId={sceneId} /> : null}
+                <FeedbackButton surface="dm_controls" />
+              </div>
+              <div className="mt-2 border-t pt-3">
+                <UserToolbar />
+              </div>
             </PopoverContent>
           </Popover>
         </div>
