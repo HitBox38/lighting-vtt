@@ -12,11 +12,11 @@ const steps: Array<[name: string, command: string[]]> = [
   ["bundle", [...bunx, "vite", "build", "--outDir", ".tmp/check-dist", "--emptyOutDir"]],
 ];
 // The bundle is thrown away, so it does not need a real backend.
-const env = { ...process.env, VITE_CONVEX_URL: "https://check.convex.cloud", VITE_CONVEX_SITE_URL: "https://check.convex.site" };
+const bundleEnv = { ...process.env, VITE_CONVEX_URL: "https://check.convex.cloud", VITE_CONVEX_SITE_URL: "https://check.convex.site" };
 
 const failed = (await Promise.all(steps.map(async ([name, command]) => {
   const start = performance.now();
-  const child = Bun.spawn(command, { env, stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn(command, { env: name === "bundle" ? bundleEnv : process.env, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   console.log(`${code === 0 ? "ok  " : "FAIL"} ${name} (${((performance.now() - start) / 1000).toFixed(1)}s)`);
   return code === 0 ? [] : [`\n===== ${name} =====\n${stdout}${stderr}`];
