@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Assets, Texture as PixiTexture } from "pixi.js";
-import "@/lib/imageLoader";
+import { TOKEN_SUFFIX } from "@/lib/imageLoader";
 import type { TokenTemplate } from "@shared/index";
 
 export function useTokenTextures(templates: TokenTemplate[]) {
@@ -18,7 +18,7 @@ export function useTokenTextures(templates: TokenTemplate[]) {
         missing.map(async (template) => {
           try {
             const texture = await Assets.load({
-              src: template.imageUrl,
+              src: template.imageUrl + TOKEN_SUFFIX,
               parser: "loadTextures",
             });
             return [template.id, texture] as const;
