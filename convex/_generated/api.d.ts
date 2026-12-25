@@ -15,6 +15,7 @@ import type * as lib_effectInstances from "../lib/effectInstances.js";
 import type * as lib_effectReleases from "../lib/effectReleases.js";
 import type * as lib_playerAuth from "../lib/playerAuth.js";
 import type * as lib_sceneAuth from "../lib/sceneAuth.js";
+import type * as lib_sceneSummaries from "../lib/sceneSummaries.js";
 import type * as lib_spamProtection from "../lib/spamProtection.js";
 import type * as lib_thumbnailDiagnosticRunner from "../lib/thumbnailDiagnosticRunner.js";
 import type * as lib_thumbnailJobs from "../lib/thumbnailJobs.js";
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   "lib/effectReleases": typeof lib_effectReleases;
   "lib/playerAuth": typeof lib_playerAuth;
   "lib/sceneAuth": typeof lib_sceneAuth;
+  "lib/sceneSummaries": typeof lib_sceneSummaries;
   "lib/spamProtection": typeof lib_spamProtection;
   "lib/thumbnailDiagnosticRunner": typeof lib_thumbnailDiagnosticRunner;
   "lib/thumbnailJobs": typeof lib_thumbnailJobs;

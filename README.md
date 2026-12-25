@@ -244,6 +244,23 @@ After published-target jobs exist, rollback must retain this additive schema and
 target-aware reads; old code assumes one job per effect. Disable generation to
 pause jobs and roll forward with a fix instead of redeploying that old code.
 
+### Scene summaries
+
+The library reads one small `sceneSummaries` row per scene instead of the whole
+scene. After first deploying it, run this once per Convex deployment:
+
+`bunx convex run scenes:backfillSummaries '{}' --prod`
+
+It continues by itself and logs `Every scene has a summary.` when done. Until then,
+libraries are correct but read whole scenes. If it stops halfway, run it again.
+
+- **Off:** clear the `sceneSummaryMarks` table in the Convex dashboard. **On again:** run the command.
+- **Rolling back** to a version without summaries needs no preparation. After rolling
+  forward, run the command again. Libraries are correct without it, except that library
+  pictures added in between are missing until then, so those cards load the full map.
+- **After editing scenes by hand** or importing them, run the command again. After deleting
+  a scene by hand, also delete its `sceneSummaries` row, or the library keeps showing it.
+
 ## Project Structure
 
 ```

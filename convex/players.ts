@@ -6,6 +6,7 @@ import { isValidTokenPosition } from "../shared/index";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken, hasGuestPlayerSession } from "./lib/playerAuth";
 import { canReadScene } from "./lib/sceneAuth";
+import { patchScene } from "./lib/sceneSummaries";
 import { isGuestPlayerToken } from "../shared/playerSession";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
 
@@ -470,7 +471,7 @@ export const moveToken = mutation({
     const tokens = scene.tokens ?? [];
     const nextTokens = tokens.map((token) => token === movable ? { ...token, x: args.x, y: args.y } : token);
 
-    await ctx.db.patch(args.sceneId, {
+    await patchScene(ctx, scene, {
       tokens: nextTokens,
       updatedAt: Date.now(),
     });
