@@ -58,6 +58,7 @@ test("sample data has the shape the real queries declare", async () => {
   const samples: Array<[query: unknown, reference: FunctionReference<"query">, args: Record<string, unknown>]> = [
     [scenes.getById, api.scenes.getById, { id: "preview" }],
     [scenes.getByCreatorId, api.scenes.getByCreatorId, { creatorId: "preview-user" }],
+    [scenes.getSummariesByCreatorId, api.scenes.getSummariesByCreatorId, { creatorId: "preview-user" }],
     [players.getDmLastSeen, api.players.getDmLastSeen, { sceneId: "preview" }],
     [players.getSceneByInviteCode, api.players.getSceneByInviteCode, { inviteCode: "previewinvite" }],
     [players.getPlayerBookmarks, api.players.getPlayerBookmarks, { clerkUserId: "preview-user" }],
