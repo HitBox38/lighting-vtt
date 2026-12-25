@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 const SIDEBAR_WIDTH = "16rem";
-const SIDEBAR_WIDTH_COLLAPSED = "0rem";
 
 type SidebarSide = "left" | "right";
 
@@ -68,13 +67,8 @@ function SidebarProvider({
   return (
     <SidebarContext.Provider value={value}>
       <div
-        className="flex h-dvh w-full"
-        style={
-          {
-            "--sidebar-width": SIDEBAR_WIDTH,
-            "--sidebar-width-collapsed": SIDEBAR_WIDTH_COLLAPSED,
-          } as React.CSSProperties
-        }
+        className="relative flex h-dvh w-full overflow-clip"
+        style={{ "--sidebar-width": SIDEBAR_WIDTH } as React.CSSProperties}
       >
         {children}
       </div>
@@ -92,15 +86,26 @@ function Sidebar({ className, side: sideProp, children, ...props }: SidebarProps
 
   return (
     <aside
+      // A new element per side, so a closed panel does not fly across the screen when the side changes.
+      key={side}
       data-slot="sidebar"
       data-state={isOpen ? "open" : "closed"}
       data-side={side}
       inert={!isOpen}
       className={cn(
-        "bg-background/95 backdrop-blur-sm border-border flex h-full shrink-0 flex-col overflow-hidden transition-[width] duration-200 ease-in-out max-lg:absolute max-lg:top-20 max-lg:bottom-3 max-lg:z-30 max-lg:h-auto max-lg:rounded-xl",
+        "bg-background/95 border-border flex h-full w-(--sidebar-width) shrink-0 flex-col overflow-hidden motion-reduce:transition-none relative z-30 max-lg:absolute max-lg:top-20 max-lg:bottom-3 max-lg:h-auto max-lg:rounded-xl max-lg:backdrop-blur-sm",
         side === "left" ? "border-r" : "border-l order-last",
         side === "left" ? "max-lg:left-3" : "max-lg:right-3",
-        isOpen ? "w-(--sidebar-width)" : "w-(--sidebar-width-collapsed) border-0",
+        // The panel slides over the canvas. The margin that makes room for it changes in one step,
+        // after opening and before closing, because every step resizes the canvas.
+        isOpen
+          ? "[transition:translate_200ms_ease-in-out,margin_0s_200ms]"
+          : cn(
+              "transition-[translate] duration-200 ease-in-out",
+              side === "left"
+                ? "-mr-(--sidebar-width) -translate-x-[calc(100%+0.75rem)]"
+                : "-ml-(--sidebar-width) translate-x-[calc(100%+0.75rem)]"
+            ),
         className
       )}
       {...props}
