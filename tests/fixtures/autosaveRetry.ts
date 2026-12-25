@@ -2,7 +2,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { ConvexError } from "convex/values";
 
-type Save = { args: { tokens: object[] }; resolve: () => void; reject: (error: Error) => void };
+type Save = { args: { lights: object[]; tokens: object[] }; resolve: () => void; reject: (error: Error) => void };
 const saves: Save[] = [];
 const toasts: Array<{ message: string; id?: string }> = [];
 mock.module("../../src/lib/convex", () => ({ convexClient: {
@@ -16,7 +16,7 @@ mock.module("sonner", () => ({ toast: {
 } }));
 
 const { computeStateHash } = await import("../../src/stores/lightStore/helpers");
-const { createScenePersister, persistPreset, removePersistedPreset } = await import("../../src/stores/lightStore/persistScene");
+const { acceptServerMoves, createScenePersister, persistPreset, removePersistedPreset, trackScenePage } = await import("../../src/stores/lightStore/persistScene");
 
 let now = 1_000_000;
 Date.now = () => now;
@@ -32,10 +32,13 @@ const advance = async (ms: number) => {
 };
 const limited = (retryAfter: number) => new ConvexError({ kind: "RateLimited", name: "sceneEdit", retryAfter, message: "Too many changes at once. Try again in 9 seconds." });
 
-const state = { sceneId: "scene", creatorId: "dm", lights: [], mirrors: [], effects: [], initialStateHash: "loaded", saveStatus: "idle" };
+const state = { sceneId: "scene", creatorId: "dm", lights: [] as object[], mirrors: [], effects: [], initialStateHash: "loaded", saveStatus: "idle" };
 const tokens = { tokenTemplates: [], tokens: [{ id: "first" }] as object[] };
 const lightStore = { getState: () => state, setState: (partial: object) => Object.assign(state, partial) };
-const persist = createScenePersister(lightStore as never, { getState: () => tokens } as never);
+const persist = createScenePersister(lightStore as never, { getState: () => ({ ...tokens, updateTokenInstance: (id: string, partial: object) => {
+  tokens.tokens = tokens.tokens.map((token) => (token as { id: string }).id === id ? { ...token, ...partial } : token);
+  persist();
+} }) } as never);
 
 // A limited save waits, then sends the newest state without another edit.
 persist(); await advance(2000);
@@ -220,6 +223,57 @@ assert.equal(saves.length, sent + 1, "a save left behind does not hold back this
 saves.at(-1)!.resolve(); await settle();
 await advance(2000);
 assert.equal(state.saveStatus, "idle");
+
+// A player's move is saved already, so it is not saved again, not even when the page closes.
+const at = (x: number) => [{ id: "hero", x, y: 0 }];
+const editLights = (id: string) => { state.lights = [{ id }]; persist(); };
+state.sceneId = "table";
+tokens.tokens = at(0);
+state.initialStateHash = computeStateHash([], [], [], [], tokens.tokens as never);
+persist(); await advance(2000);
+sent = saves.length;
+acceptServerMoves(at(1) as never); await advance(2000);
+assert.deepEqual(tokens.tokens, at(1));
+acceptServerMoves(at(2) as never);
+trackScenePage("table")();
+await advance(20_000);
+assert.equal(saves.length, sent, "a player's move causes no save");
+trackScenePage("table");
+
+// A DM edit that waits is still saved, together with the player's move.
+editLights("waiting"); await advance(1000);
+acceptServerMoves(at(3) as never); await advance(2000);
+assert.equal(saves.length, sent + 1);
+assert.deepEqual([saves.at(-1)!.args.lights, saves.at(-1)!.args.tokens], [[{ id: "waiting" }], at(3)]);
+saves.at(-1)!.resolve(); await settle();
+
+// A save on its way can reach the server after the player's move and undo it there; the move is then sent again.
+editLights("in-flight"); await advance(2000);
+acceptServerMoves(at(4) as never); await advance(100);
+saves.at(-1)!.resolve();
+acceptServerMoves(at(3) as never); await settle();
+assert.deepEqual(tokens.tokens, at(4), "the DM's own save coming back does not undo the move");
+await advance(2000);
+assert.equal(saves.length, sent + 3);
+assert.deepEqual([saves.at(-1)!.args.lights, saves.at(-1)!.args.tokens], [[{ id: "in-flight" }], at(4)]);
+saves.at(-1)!.resolve(); await settle(); await advance(2000);
+
+// A rejected edit is not taken for saved, and is tried again.
+editLights("rejected"); await advance(2000);
+saves.at(-1)!.reject(new ConvexError("This scene is too large to save.")); await settle();
+acceptServerMoves(at(5) as never); await advance(2000);
+assert.equal(saves.length, sent + 5);
+assert.deepEqual([saves.at(-1)!.args.lights, saves.at(-1)!.args.tokens], [[{ id: "rejected" }], at(5)]);
+saves.at(-1)!.resolve(); await settle(); await advance(2000);
+
+// The DM drags the token on while the save of an earlier spot comes back.
+tokens.tokens = at(6); persist(); await advance(2000);
+tokens.tokens = at(7); persist();
+acceptServerMoves(at(6) as never);
+saves.at(-1)!.resolve(); await settle(); await advance(2000);
+assert.deepEqual(saves.at(-1)!.args.tokens, at(7), "the later spot is kept and saved");
+saves.at(-1)!.resolve(); await settle(); await advance(2000);
+state.lights = [];
 
 // Presets report the reason too.
 const presetSaves = saves.length;
