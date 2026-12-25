@@ -1,6 +1,7 @@
 import { canReadScene } from "./lib/sceneAuth";
 import { ConvexError, v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalMutation, query, mutation } from "./_generated/server";
 import { repairTokenPositions } from "../shared/index";
 import {
   effectInstanceValidator,
@@ -14,6 +15,7 @@ import {
 import { creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
 import { assertCreatorMatchesIdentity, getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
+import { insertScene, listSceneSummaries, nextMark, patchScene, saveSceneSummary, setMark } from "./lib/sceneSummaries";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGTH, MAX_SCENE_NAME_LENGTH } from "./lib/spamProtection";
 
 // ---------------------------------------------------------------------------
@@ -39,18 +41,15 @@ export const getByCreatorId = query({
   },
 });
 
-/** Fetch what scene lists show for a given creator. Still reads every full scene; only the response is small. */
+/** Fetch what scene lists show for a given creator. */
 export const getSummariesByCreatorId = query({
   args: { creatorId: v.string() },
   returns: v.array(sceneSummaryValidator),
   handler: async (ctx, args) => {
     await assertCreatorMatchesIdentity(ctx, args.creatorId);
-    const scenes = await ctx.db
-      .query("scenes")
-      .withIndex("by_creatorId", (q) => q.eq("creatorId", args.creatorId))
-      .collect();
-    return scenes.map(({ _id, _creationTime, name, mapUrl, thumbnailUrl, updatedAt, lights, presets }) => ({
-      _id, _creationTime, name, mapUrl, thumbnailUrl, updatedAt, lightCount: lights.length, presetCount: presets.length,
+    const summaries = await listSceneSummaries(ctx, args.creatorId);
+    return summaries.map(({ sceneId, sceneCreationTime, name, mapUrl, thumbnailUrl, updatedAt, lightCount, presetCount }) => ({
+      _id: sceneId, _creationTime: sceneCreationTime, name, mapUrl, thumbnailUrl, updatedAt, lightCount, presetCount,
     }));
   },
 });
@@ -89,7 +88,7 @@ export const create = mutation({
       throw new ConvexError("The map image address is too long.");
     }
     await limitSceneWrite(ctx, "createScene", args.creatorId);
-    return await ctx.db.insert("scenes", {
+    return await insertScene(ctx, {
       creatorId: args.creatorId,
       name: args.name,
       mapUrl: args.mapUrl,
@@ -125,7 +124,7 @@ export const setThumbnail = mutation({
     }
     if (scene.thumbnailUrl) return false;
     await limitSceneActivity(ctx, "sceneEdit", userId);
-    await ctx.db.patch(args.id, { thumbnailUrl: args.thumbnailUrl });
+    await patchScene(ctx, scene, { thumbnailUrl: args.thumbnailUrl });
     return true;
   },
 });
@@ -167,7 +166,7 @@ export const update = mutation({
       updatedAt: Date.now(),
     };
     assertSceneSize(scene, change);
-    await ctx.db.patch(args.id, change);
+    await patchScene(ctx, scene, change);
 
     return null;
   },
@@ -210,7 +209,7 @@ export const savePreset = mutation({
     }
     assertSceneSize(scene, { presets: updatedPresets });
 
-    await ctx.db.patch(args.id, {
+    await patchScene(ctx, scene, {
       presets: updatedPresets,
       updatedAt: Date.now(),
     });
@@ -244,11 +243,42 @@ export const deletePreset = mutation({
       return null;
     }
 
-    await ctx.db.patch(args.id, {
+    await patchScene(ctx, scene, {
       presets: updatedPresets,
       updatedAt: Date.now(),
     });
 
+    return null;
+  },
+});
+
+/**
+ * Gives every existing scene a summary, a few at a time, and then its creator's library starts using them. Run it once
+ * with `{}` after deploying summaries. It continues by itself; if it stops halfway, or to repair summaries, run it again.
+ */
+export const backfillSummaries = internalMutation({
+  args: { next: v.optional(v.object({ cursor: v.string(), creatorId: v.string(), upTo: v.number() })) },
+  returns: v.null(),
+  handler: async (ctx, { next }) => {
+    // From the start of the whole run: scenes saved while it runs are above the mark.
+    const upTo = next?.upTo ?? nextMark();
+    let creatorId = next?.creatorId;
+    // Few, because reading more large scenes at once can take longer than the second that Convex allows.
+    const { page, isDone, continueCursor } = await ctx.db.query("scenes").withIndex("by_creatorId")
+      .paginate({ numItems: 4, cursor: next?.cursor ?? null });
+    for (const scene of page) {
+      // Scenes come one creator after the other.
+      if (creatorId !== undefined && creatorId !== scene.creatorId) await setMark(ctx, creatorId, upTo);
+      creatorId = scene.creatorId;
+      await saveSceneSummary(ctx, scene);
+    }
+    if (creatorId === undefined) return null;
+    if (isDone) {
+      await setMark(ctx, creatorId, upTo);
+      console.log("Every scene has a summary.");
+    } else {
+      await ctx.scheduler.runAfter(0, internal.scenes.backfillSummaries, { next: { cursor: continueCursor, creatorId, upTo } });
+    }
     return null;
   },
 });

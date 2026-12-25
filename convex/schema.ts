@@ -271,7 +271,26 @@ export default defineSchema({
     activePlayerIds: v.optional(v.array(v.string())),
   })
     .index("by_creatorId", ["creatorId"])
+    .index("by_creatorId_and_updatedAt", ["creatorId", "updatedAt"])
     .index("by_inviteCode", ["inviteCode"]),
+
+  /** One small row per scene, so scene lists do not read whole scenes. See lib/sceneSummaries.ts. */
+  sceneSummaries: defineTable({
+    sceneId: v.id("scenes"),
+    sceneCreationTime: v.number(),
+    creatorId: v.string(),
+    name: v.string(),
+    mapUrl: v.string(),
+    thumbnailUrl: v.optional(v.string()),
+    updatedAt: v.number(),
+    lightCount: v.number(),
+    presetCount: v.number(),
+  })
+    .index("by_sceneId", ["sceneId"])
+    .index("by_creatorId_and_updatedAt", ["creatorId", "updatedAt"]),
+
+  /** Every scene of the creator last saved at or before `upTo` has a correct summary. Clearing this table switches summaries off. */
+  sceneSummaryMarks: defineTable({ creatorId: v.string(), upTo: v.number() }).index("by_creatorId", ["creatorId"]),
 
   /** One row per scene, so a heartbeat neither reads nor rewrites the scene itself. */
   dmPresence: defineTable({
