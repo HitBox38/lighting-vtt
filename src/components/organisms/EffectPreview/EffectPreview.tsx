@@ -13,7 +13,7 @@ import {
 import { drawEffectFallback } from "@/lib/effects/fallback";
 import { watchDeviceLoss } from "@/lib/effects/deviceLoss";
 import { queuePreviewBoot } from "@/lib/effects/previewBootQueue";
-import { renderOnChange, requestFrame } from "@/lib/renderOnChange";
+import { renderOnChange, requestFrame, setPaused } from "@/lib/renderOnChange";
 import {
   backendLanguage,
   createEffectShader,
@@ -77,6 +77,8 @@ const GRID_STEP = 32;
 const GRID_COLOR = 0x51483e;
 const BACKGROUND = 0x1b1916;
 const DEFAULT_RADIUS_FRACTION = 0.38;
+/** Drawing the placeholder costs more than most compiles, so a new preview only shows it when the effect is slow to arrive. */
+const PLACEHOLDER_DELAY_MS = 300;
 
 /**
  * Script previews run in a fixed virtual map so a script sees stable, table-like
@@ -271,6 +273,8 @@ interface Stage {
    */
   disposed: boolean;
   deviceLost: boolean;
+  /** Pauses the preview while it is off-screen or in a hidden tab, and resumes it otherwise. */
+  updateActivity: () => void;
 }
 
 function drawBackdrop(
@@ -461,9 +465,7 @@ export function EffectPreview({
     const updateActivity = () => {
       const stage = stageRef.current;
       if (!stage || stage.disposed || stage.deviceLost) return;
-      if (visible && document.visibilityState !== "hidden")
-        stage.app.ticker.start();
-      else stage.app.ticker.stop();
+      setPaused(stage.app, !visible || document.visibilityState === "hidden");
     };
     const visibilityObserver = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -534,6 +536,7 @@ export function EffectPreview({
         startedAt: performance.now(),
         disposed: false,
         deviceLost: false,
+        updateActivity,
       };
       resizeObserver.observe(host);
       updateActivity();
@@ -596,7 +599,7 @@ export function EffectPreview({
       onLost: (detail) => {
         if (stage.disposed) return;
         stage.deviceLost = true;
-        stage.app.ticker.stop();
+        setPaused(stage.app, true);
         dropMesh(stage);
         releasePreviewPrograms(stage);
         const result = deviceLostResult(stage.backend, detail);
@@ -611,7 +614,7 @@ export function EffectPreview({
       onRestored: () => {
         if (stage.disposed) return;
         stage.deviceLost = false;
-        stage.app.ticker.start();
+        stage.updateActivity();
         setStageReady((n) => n + 1);
       },
     });
@@ -638,6 +641,8 @@ export function EffectPreview({
         }
         return;
       }
+      // Lost mid-compile: onLost already told the author, and restoring compiles again.
+      if (stage.deviceLost && stage.backend === "webgl") return;
       setCompiled({ key, result });
       onCompiledRef.current?.(result, stage.backend);
     });
@@ -771,6 +776,8 @@ export function EffectPreview({
     if (stage.mesh && definition) {
       stage.mesh.blendMode = definition.blend;
     }
+    // The tick redraws the fallback for its new status; nothing on the stage has changed yet.
+    requestFrame(stage.app);
   }, [compiled, definition, params, isScript]);
 
   // ---------------------------------------------------------------------------
@@ -794,7 +801,8 @@ export function EffectPreview({
       clock.last = now;
       const seconds = clock.seconds;
       if (stage.mesh) stage.mesh.visible = enabled;
-      stage.fallback.visible = enabled && !isScript && !stage.mesh;
+      const compiling = stage.fallbackStatus === "compiling" && now - stage.startedAt < PLACEHOLDER_DELAY_MS;
+      stage.fallback.visible = enabled && !isScript && !stage.mesh && !compiling;
       stage.scriptLayer.visible = enabled && isScript;
 
       stage.fallback.position.set(cx, cy);

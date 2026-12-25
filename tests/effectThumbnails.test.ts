@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import schema from "../convex/schema";
+import { componentRoot } from "./helpers/componentRoot";
 import { api, internal } from "../convex/_generated/api";
 import { findThumbnail, requestThumbnail } from "../convex/lib/thumbnailJobs";
 import { THUMBNAIL_FIXTURES } from "../shared/effectThumbnailFixtures";
@@ -30,7 +31,7 @@ async function setup() {
     ["thumbnailWorkpool", "workpool"],
     ["thumbnailWorkpool/batchWorker", "batch-worker"],
   ]) {
-    const root = join(import.meta.dir, "../node_modules/@convex-dev", pkg, "src/component");
+    const root = componentRoot(pkg);
     const componentModules = Object.fromEntries([...new Bun.Glob("**/*.ts").scanSync(root)].filter((p) => !p.endsWith(".d.ts")).map((p) => ["./component/" + p.replaceAll("\\", "/"), () => import(pathToFileURL(join(root, p)).href)]));
     t.registerComponent(name, (await import(pathToFileURL(join(root, "schema.ts")).href)).default, componentModules);
   }
