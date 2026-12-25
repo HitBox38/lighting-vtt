@@ -54,6 +54,15 @@ test("TypeScript syntax failures never fall back to a prior JavaScript draft", (
   );
 });
 
+test("the same TypeScript source is compiled once and an edit is compiled again", () => {
+  const draft = newEffectDraft("script", "ts");
+  const first = compileTypeScript(draft.typescript);
+  expect(compileTypeScript(draft.typescript)).toBe(first);
+  const edited = { ...draft, typescript: `${draft.typescript}\nexport const edited: number = 1;` };
+  expect(toDefinition(edited).script).toContain("export const edited = 1;");
+  expect(toDefinition(draft).script).toBe(first.code);
+});
+
 test("JavaScript versions remain unchanged and TypeScript remixes retain their source", () => {
   const js = toDefinition(newEffectDraft("script"));
   expect(js.typescript).toBeUndefined();

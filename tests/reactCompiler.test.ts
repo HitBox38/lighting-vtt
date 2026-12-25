@@ -11,6 +11,7 @@ const HOT_COMPONENTS = [
   "components/organisms/LightingLayer/LightingLayer.tsx",
   "components/organisms/MirrorLayer/MirrorLayer.tsx",
   "components/organisms/TokenLayer/TokenLayer.tsx",
+  "pages/EffectEditorPage/components/EffectEditor/EffectEditor.tsx",
 ];
 
 test.each(HOT_COMPONENTS)("React Compiler memoizes %s", async (file) => {

@@ -201,6 +201,19 @@ interface ScriptRunRecord {
   result: ScriptPreviewResult;
 }
 
+/** React Compiler skips the whole editor when a try/catch inside it holds a condition. */
+async function attempt(run: () => Promise<void>, onError: (error: unknown) => void): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    onError(error);
+  }
+}
+
+function sameEntry(a: Entry | null, b: Entry | null): boolean {
+  return a?.signature === b?.signature && a?.description === b?.description;
+}
+
 export function EffectEditor({
   initialDraft,
   target,
@@ -211,7 +224,8 @@ export function EffectEditor({
   const { isSignedIn: clerkSignedIn, user } = useUser();
   const location = useLocation();
   const handedView = (location.state as { workbench?: { account: string; preview?: PreviewSession; activeTab: EffectSourceLanguage; inspectorTab: string; previewValues: EffectParamValues; release: boolean } } | null)?.workbench;
-  const view = handedView?.account === (user?.id ?? "anonymous") ? handedView : undefined;
+  const currentAccount = user?.id ?? "anonymous";
+  const view = handedView?.account === currentAccount ? handedView : undefined;
   const previewSession = useRef<PreviewSession | undefined>(view?.preview);
   const rememberPreview = useCallback((session: PreviewSession) => { previewSession.current = session; }, []);
   const [searchParams] = useSearchParams();
@@ -258,12 +272,7 @@ export function EffectEditor({
   const [referenceContext, setReferenceContext] = useState<Entry | null>(null);
   const handleContextChange = useCallback(
     (entry: Entry | null) =>
-      setReferenceContext((current) =>
-        current?.signature === entry?.signature &&
-        current?.description === entry?.description
-          ? current
-          : entry,
-      ),
+      setReferenceContext((current) => (sameEntry(current, entry) ? current : entry)),
     [],
   );
   useLayoutEffect(() => {
@@ -301,8 +310,7 @@ export function EffectEditor({
     view?.previewValues ?? defaultParamValues(draft.params),
   );
 
-  const [sessionAccount, setSessionAccount] = useState(user?.id ?? "anonymous");
-  const currentAccount = user?.id ?? "anonymous";
+  const [sessionAccount, setSessionAccount] = useState(currentAccount);
   if (sessionAccount !== currentAccount) {
     setSessionAccount(currentAccount);
     if (sessionAccount !== "anonymous") {
@@ -661,9 +669,9 @@ export function EffectEditor({
     const measurableSave = analyticsOperationGuard();
     const saveContext = { attempt_id: crypto.randomUUID(), effect_kind: draft.kind, mode: analyticsMode };
     posthog.capture(ANALYTICS_EVENTS.EffectSaveStarted, saveContext);
-    try {
-      let savedDefinition = { ...definition };
-      try {
+    await attempt(async () => {
+      const savedDefinition = { ...definition };
+      await attempt(async () => {
         const blob = definition.kind === "script" ? await captureRef.current?.capture() : null;
         if (blob) {
           let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -680,15 +688,14 @@ export function EffectEditor({
           ]).finally(() => clearTimeout(timeout));
           const file = uploaded?.[0];
           if (file)
-            savedDefinition = {
-              ...savedDefinition,
+            Object.assign(savedDefinition, {
               thumbnailUrl: file.ufsUrl,
               thumbnailKey: file.key,
-            };
+            });
         }
-      } catch {
+      }, () => {
         toast("Effect will be saved without a new thumbnail.");
-      }
+      });
       if (target.kind === "existing" && target.isOwner) {
         const { version } = await saveVersion({
           effectId: target.effectId,
@@ -750,13 +757,12 @@ export function EffectEditor({
           },
         );
       }
-    } catch (error) {
+    }, (error) => {
       if (measurableSave()) posthog.capture(ANALYTICS_EVENTS.EffectSaveFailed, { ...saveContext, error_category: errorCategory(error) });
       toast.error(describeMutationError(error, "Could not save the effect"));
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
+    });
+    savingRef.current = false;
+    setSaving(false);
   };
 
   const handleBack = () =>
@@ -1376,7 +1382,7 @@ export function EffectEditor({
                 onCompiled={handleCompiled}
                 onScript={handleScript}
                 onBackend={value => { setBackend(value); const requested = previewSession.current?.preference ?? "webgl"; setUnavailable(current => ({ ...current, [requested]: requested !== value, [value]: false })); }}
-                onUnavailable={() => setUnavailable(current => ({ ...current, [previewSession.current?.preference ?? "webgl"]: true }))}
+                onUnavailable={() => { const failed = previewSession.current?.preference ?? "webgl"; setUnavailable(current => ({ ...current, [failed]: true })); }}
                 className="aspect-square w-full overflow-hidden rounded-md border"
               />
             </ResizablePanel>
