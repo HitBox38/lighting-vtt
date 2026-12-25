@@ -24,6 +24,7 @@ import { useCanvasAnalytics } from "./hooks/useCanvasAnalytics";
 import { useOverlayMenus } from "@/components/templates/GameCanvas/hooks/useOverlayMenus";
 import { usePendingEffectPlacement } from "@/components/templates/GameCanvas/hooks/usePendingEffectPlacement";
 import { useRemoteTokenMove } from "@/components/templates/GameCanvas/hooks/useRemoteTokenMove";
+import { useSceneImages } from "@/components/templates/GameCanvas/hooks/useSceneImages";
 import { useViewportSize } from "@/components/templates/GameCanvas/hooks/useViewportSize";
 import type { GameCanvasProps } from "@/components/templates/GameCanvas/types";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -79,6 +80,7 @@ export function GameCanvas({
     observer.observe(inset);
     return () => observer.disconnect();
   }, []);
+  const releaseImagesAfter = useSceneImages(mapUrl);
   const { mapTexture, mapFailed } = useMapTexture(mapUrl);
   const [rendererReady, setRendererReady] = useState(false);
   useCanvasAnalytics(sceneId, rendererReady, mapTexture !== null, mapFailed);
@@ -117,7 +119,7 @@ export function GameCanvas({
           isGM={isGM}
           containerRef={interaction.containerRef}
           spriteRef={interaction.spriteRef}
-          onAppInit={(app) => { interaction.handleAppInit(app); setRendererReady(true); }}
+          onAppInit={(app) => { interaction.handleAppInit(app); releaseImagesAfter(app); setRendererReady(true); }}
           sizeEditTokenId={menus.sizeEditTokenId}
           onCloseSizeEdit={menus.handleCloseTokenSizeEdit}
           onOpenLightContextMenu={menus.handleOpenLightContextMenu}
