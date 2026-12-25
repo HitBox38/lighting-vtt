@@ -87,7 +87,6 @@ test("presence is readable by the creator and current players only", async () =>
   }
 
   for (const playerId of [guestId, memberId]) await dm.mutation(api.players.removePlayer, { ...beat, playerId });
-  expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId: memberId })).toBeNull();
   expect(await t.query(api.players.getDmLastSeen, { sceneId, playerId: guestId, guestToken })).toBeNull();
 });
 

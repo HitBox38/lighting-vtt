@@ -7,9 +7,11 @@
     "dev:frontend": "vite",
     "dev:backend": "bunx convex dev",
     "dev": "bun dev:backend && bun dev:frontend",
-    "build": "tsc -b && vite build && bun scripts/upload-sourcemaps.ts",
+    "build": "bun run --parallel typecheck bundle && bun scripts/upload-sourcemaps.ts",
+    "typecheck": "tsc -b",
+    "bundle": "vite build",
     "lint": "eslint .",
-    "test:workshop": "bun test --tsconfig-override tsconfig.app.json tests",
+    "test:workshop": "bun test --parallel=4 --timeout=60000 --tsconfig-override tsconfig.app.json tests",
     "preview": "vite preview"
   },
   "dependencies": {

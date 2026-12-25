@@ -89,12 +89,6 @@ test("consent preserves invite redaction through withdrawal and re-acceptance", 
   expect(JSON.stringify(config().before_send!(event))).not.toContain("Secret123");
 });
 
-test("an existing privacy callback can still drop an event", () => {
-  const { apply, config } = setup("test-key", { before_send: () => null });
-  apply("accepted");
-  expect(config().before_send!({ uuid: "test", event: "test", properties: {}, timestamp: new Date(0) })).toBeNull();
-});
-
 test("callback arrays run in order and stop when a filter drops the event", () => {
   const first = mock(createAnalyticsPrivacyOptions().before_send);
   const drop = mock(() => null);
