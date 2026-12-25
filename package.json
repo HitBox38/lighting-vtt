@@ -8,7 +8,7 @@
     "dev:backend": "bunx convex dev",
     "dev": "bun dev:backend && bun dev:frontend",
     "build": "tsc -b && vite build && bun scripts/upload-sourcemaps.ts",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "test:workshop": "bun test --tsconfig-override tsconfig.app.json tests",
     "preview": "vite preview"
   },
