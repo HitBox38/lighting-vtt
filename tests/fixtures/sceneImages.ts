@@ -1,8 +1,8 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
-import { Assets, BrowserAdapter, Container, DOMAdapter, ExtensionType, extensions, type Application } from "pixi.js";
+import { Application, Assets, BrowserAdapter, DOMAdapter, ExtensionType, extensions, ResizePlugin, TickerPlugin } from "pixi.js";
 
-// Separate process: the hook runs without a renderer, on Pixi's real asset cache and stage.
+// Separate process: the hook runs without a renderer, on Pixi's real asset cache and Application.
 Object.assign(globalThis, { window: { location: { href: "https://test.invalid/", search: "", host: "test.invalid" } } });
 DOMAdapter.set({ ...BrowserAdapter, getBaseUrl: () => "https://test.invalid/" });
 mock.module("../../src/lib/convex", () => ({ convexClient: {} }));
@@ -31,13 +31,21 @@ extensions.add({
 });
 await Assets.init({ skipDetections: true });
 const load = (url: string) => Assets.load<Texture>(url);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 const { useSceneImages: sceneImages } = await import("../../src/components/templates/GameCanvas/hooks/useSceneImages");
 const { useLightStore } = await import("../../src/stores/lightStore/lightStore");
 const { useTokenStore } = await import("../../src/stores/tokenStore/tokenStore");
 
 const url = (name: string) => `https://files.invalid/${name}.png`;
+/** A real Pixi app: only its GPU renderer is a stand-in. */
+function pixiApp() {
+  const app = new Application();
+  app.renderer = { destroy() {}, render() {} } as unknown as Application["renderer"];
+  ResizePlugin.init.call(app as never, {});
+  TickerPlugin.init.call(app as never, { autoStart: false });
+  return app;
+}
 /** Mounts in React's order: the canvas effects run before the page loads the scene into the stores. */
 function open(scene: string, tokens: string[] = [], { strict = false } = {}) {
   effects = [];
@@ -51,49 +59,51 @@ function open(scene: string, tokens: string[] = [], { strict = false } = {}) {
       tokens.map((name) => ({ id: name, name, imageUrl: url(name), imageKey: name, borderColor: "#ff0000" })), [],
     );
   }
-  const app = { stage: new Container() } as unknown as Application;
-  return { app, unmount: () => unmount(), start: () => releaseAfter(app), destroyApp: () => { app.stage.destroy(); app.stage = null as never; } };
+  const app = pixiApp();
+  return { app, unmount: () => unmount(), start: () => releaseAfter(app), destroyApp: () => app.destroy() };
 }
 const close = async (canvas: ReturnType<typeof open>) => { canvas.unmount(); canvas.destroyApp(); await settle(); };
 
 const scenarios: Record<string, () => Promise<void>> = {
-  "after the app is destroyed": async () => {
+  "last scene is kept": async () => {
     const one = open("one", ["goblin"]);
     one.start();
     const images = [await load(url("one")), await load(url("goblin"))];
-    one.unmount();
+    await close(one);
+    assert(images.every((image) => !image.destroyed), "going straight back must be instant");
+    const again = open("one", ["goblin"]);
+    again.start();
     await settle();
-    assert(images.every((image) => !image.destroyed), "the closing app can still draw");
-    one.destroyApp();
+    assert.equal(await load(url("one")), images[0]);
+    assert(images.every((image) => !image.destroyed));
+    await close(again);
+    open("two").start();
     await settle();
     assert(images.every((image) => image.destroyed && image.source.resource.closed));
-    assert.equal((await load(url("one"))).destroyed, false, "the scene can open again");
+    assert.equal((await load(url("one"))).destroyed, false, "an older scene can open again");
   },
-  "shared token": async () => {
+  "at most one closed scene": async () => {
+    const maps: Texture[] = [];
+    for (const name of ["one", "two", "three", "four"]) {
+      const scene = open(name);
+      scene.start();
+      maps.push(await load(url(name)));
+      await close(scene);
+      assert.deepEqual(maps.map((map) => map.destroyed), maps.map((map) => map !== maps.at(-1)));
+    }
+  },
+  "straight to another scene": async () => {
     const one = open("one", ["goblin", "wolf"]);
     one.start();
-    const [goblin, wolf] = [await load(url("goblin")), await load(url("wolf"))];
+    const [map, goblin, wolf] = [await load(url("one")), await load(url("goblin")), await load(url("wolf"))];
     one.unmount();
     const two = open("two", ["goblin"]);
     two.start();
+    await settle();
+    assert.deepEqual([map.destroyed, goblin.destroyed, wolf.destroyed], [false, false, false], "the closing app can still draw");
     one.destroyApp();
     await settle();
-    assert.deepEqual([goblin.destroyed, wolf.destroyed], [false, true]);
-    await close(two);
-    assert(goblin.destroyed);
-  },
-  "same scene again": async () => {
-    const first = open("one", ["goblin"]);
-    first.start();
-    const images = [await load(url("one")), await load(url("goblin"))];
-    first.unmount();
-    first.destroyApp();
-    const second = open("one", ["goblin"]);
-    second.start();
-    await settle();
-    assert(images.every((image) => !image.destroyed));
-    await close(second);
-    assert(images.every((image) => image.destroyed));
+    assert.deepEqual([map.destroyed, goblin.destroyed, wolf.destroyed], [true, false, true]);
   },
   "load in flight": async () => {
     let arrive = () => {};
@@ -102,6 +112,9 @@ const scenarios: Record<string, () => Promise<void>> = {
     one.start();
     const late = load(url("one"));
     await close(one);
+    const two = open("two");
+    two.start();
+    await close(two);
     const again = open("one");
     again.start();
     const reopened = load(url("one"));
@@ -110,10 +123,11 @@ const scenarios: Record<string, () => Promise<void>> = {
     await settle();
     assert.equal((await reopened).destroyed, false);
     network = new Promise((resolve) => { arrive = resolve; });
-    const two = open("two");
-    two.start();
-    const abandoned = load(url("two"));
-    await close(two);
+    const three = open("three");
+    three.start();
+    const abandoned = load(url("three"));
+    await close(three);
+    open("four").start();
     arrive();
     await settle();
     assert((await abandoned).destroyed);
@@ -124,10 +138,9 @@ const scenarios: Record<string, () => Promise<void>> = {
     const failing = assert.rejects(load(url("broken")));
     await close(one);
     await failing;
-    const two = open("broken");
-    two.start();
+    open("two").start();
+    await settle();
     await assert.rejects(load(url("broken")));
-    await close(two);
   },
   "strict mode": async () => {
     const one = open("one", ["goblin"], { strict: true });
@@ -136,6 +149,8 @@ const scenarios: Record<string, () => Promise<void>> = {
     await settle();
     assert.equal(image.destroyed, false);
     await close(one);
+    open("two", [], { strict: true }).start();
+    await settle();
     assert(image.destroyed);
   },
   "closed before the app started": async () => {
@@ -143,8 +158,58 @@ const scenarios: Record<string, () => Promise<void>> = {
     const image = await load(url("one"));
     await close(one);
     one.start();
+    open("two").start();
     await settle();
     assert(image.destroyed);
+  },
+  "blob: map": async () => {
+    const blob = "blob:https://test.invalid/map";
+    effects = [];
+    const releaseAfter = sceneImages(blob, "one");
+    effects[0]();
+    const app = pixiApp();
+    releaseAfter(app);
+    const map = await load(blob);
+    app.destroy();
+    open("two").start();
+    await settle();
+    assert.equal(map.destroyed, false, "a revoked blob: URL cannot be loaded again");
+  },
+  // The next three fail when a Pixi update changes what the hook relies on, or when such a change would destroy an image in use.
+  "Pixi tears an app down as expected": async () => {
+    const { app } = open("one");
+    let tickerStopped = false;
+    app.stage.once("destroyed", () => { tickerStopped = !app.ticker; });
+    app.destroy();
+    assert(tickerStopped, "no frame can be drawn after the event");
+    assert.equal(app.stage, null);
+    const loading = load(url("one"));
+    assert(Assets.loader.promiseCache[url("one")]?.promise instanceof Promise, "a load in flight can be awaited");
+    await loading;
+  },
+  "destroyed event without a destroyed app": async () => {
+    const one = open("one");
+    one.start();
+    const map = await load(url("one"));
+    open("two").start();
+    one.app.stage.emit("destroyed", one.app.stage);
+    await settle();
+    assert.equal(map.destroyed, false);
+  },
+  "no list of running loads": async () => {
+    const { promiseCache } = Assets.loader;
+    let arrive = () => {};
+    network = new Promise((resolve) => { arrive = resolve; });
+    const one = open("one");
+    one.start();
+    const late = load(url("one"));
+    await close(one);
+    Object.defineProperty(Assets.loader, "promiseCache", { configurable: true, value: undefined });
+    open("two").start();
+    await settle();
+    Object.defineProperty(Assets.loader, "promiseCache", { configurable: true, writable: true, value: promiseCache });
+    arrive();
+    assert.equal((await late).destroyed, false);
   },
 };
 const scenario = process.argv[2];
