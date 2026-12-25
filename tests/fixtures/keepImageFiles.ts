@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Assets, BrowserAdapter, DOMAdapter, type Texture } from "pixi.js";
+import { Assets, BrowserAdapter, DOMAdapter, loadTextures, type Texture } from "pixi.js";
 
 // Separate process: Pixi's real loader downloads through the kept files, with a fake network and decoder.
 DOMAdapter.set({ ...BrowserAdapter, getBaseUrl: () => "https://test.invalid/" });
@@ -17,6 +17,7 @@ Object.assign(globalThis, {
 });
 await import("../../src/lib/keepImageFiles");
 await Assets.init({ skipDetections: true });
+assert.equal(loadTextures.config?.preferWorkers, false, "Pixi's image workers would download past the kept files");
 
 const address = (name: string) => `https://files.invalid/f/${name}`;
 /** Opens an image as a scene does, frees it again, and returns what was downloaded. */
