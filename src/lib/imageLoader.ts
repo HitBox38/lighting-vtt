@@ -18,7 +18,10 @@ const fullSizeLoader: typeof loadTextures = !isFirefox ? loadTextures : {
   },
 };
 
-/** Also shrinks an image that is too large for this device's graphics, which would draw it black. */
+/** A longer map takes too much of a phone's memory: 256 MB at 8192 px, against 64 MB at this size. */
+const PHONE_LIMIT = 4096;
+
+/** Also shrinks an image that is too large for this device's graphics, which would draw it black, or for a phone. */
 export const imageLoader: typeof loadTextures = {
   ...fullSizeLoader,
   async load(url, asset, loader) {
@@ -29,7 +32,8 @@ export const imageLoader: typeof loadTextures = {
     if (longest <= 2048) return texture;
     // Pixi's own spare context: a new one could push the scene's context out.
     const gl = getTestContext();
-    const scale = gl?.getParameter(gl.MAX_TEXTURE_SIZE) / longest;
+    const isPhone = Math.min(screen.width, screen.height) < 600;
+    const scale = Math.min(gl?.getParameter(gl.MAX_TEXTURE_SIZE), isPhone ? PHONE_LIMIT : Infinity) / longest;
     if (!(scale < 1)) return texture;
 
     const resource = await shrinkImage(source.resource, scale);
