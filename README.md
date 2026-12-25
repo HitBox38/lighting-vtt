@@ -99,6 +99,10 @@ compatible TypeScript 6 API. `@typescript/native` supplies TypeScript 7 without
 an executable name collision. Vite 8 uses Rolldown, with the Babel React Compiler
 preset enabled for production builds as well as development.
 
+`react-native` is overridden with the empty package in `third_party/empty-package`.
+Clerk pulls it in through an optional wallet dependency, and it brings about 300
+packages that a web build never loads.
+
 Checks: `bun run lint`, `bun run test:workshop`, `bun run build`, and
 `bunx --no-install tsc --noEmit -p convex/tsconfig.json`.
 
