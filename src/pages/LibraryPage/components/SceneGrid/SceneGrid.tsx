@@ -7,6 +7,7 @@ import {
   formatRelativeTime,
   handleActivateKey,
   openLibraryScene,
+  scenePicture,
 } from "@/pages/LibraryPage/helpers";
 import type { Doc } from "../../../../../convex/_generated/dataModel";
 
@@ -31,7 +32,7 @@ export function SceneGrid({ scenes }: SceneGridProps) {
           style={{ animationDelay: `${Math.min(index * 50, 500)}ms` }}>
           <div className="relative aspect-video overflow-hidden bg-muted">
             <img
-              src={scene.mapUrl}
+              {...scenePicture(scene)}
               alt={`Map for ${scene.name}`}
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               loading="lazy"

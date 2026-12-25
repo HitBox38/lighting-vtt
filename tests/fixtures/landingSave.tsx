@@ -48,20 +48,25 @@ mock.module("@posthog/react", () => ({ usePostHog: () => ({ capture() {} }) }));
 mock.module("../../src/lib/hooks/useAnalyticsView", () => ({ useAnalyticsView() {} }));
 mock.module("../../src/lib/analytics", () => ({ ANALYTICS_EVENTS: {}, setSceneEntrySource() {}, errorCategory: () => "test" }));
 mock.module("../../src/utils/uploadthing", () => ({
-  useUploadThing: () => ({
-    async startUpload(files: File[]) {
-      uploaded.push(...files);
+  useMapUpload: () => ({
+    async startUpload(file: File) {
+      uploaded.push(file);
       return [{ key: "map", ufsUrl: "https://test.invalid/map.webp" }];
     },
+    readyThumbnail: async () => "https://test.invalid/thumbnail.webp",
+    discardThumbnail: () => assert.fail("A saved scene keeps its thumbnail"),
   }),
   useDeleteUploadedFile: () => async () => assert.fail("A saved map must survive a failed lighting update"),
 }));
 mock.module("convex/react", () => ({
   useConvexAuth: () => ({ isAuthenticated: signedIn, isLoading: false }),
-  useMutation: (mutation: FunctionReference<"mutation">) => async (args: { id: string; lights: unknown }) => {
+  useMutation: (mutation: FunctionReference<"mutation">) => async (args: { id: string; lights: unknown; thumbnailUrl?: string }) => {
     const name = getFunctionName(mutation);
     writes.push(name);
-    if (name === "scenes:create") return "created";
+    if (name === "scenes:create") {
+      assert.equal(args.thumbnailUrl, "https://test.invalid/thumbnail.webp");
+      return "created";
+    }
     assert.equal(args.id, "created");
     assert.deepEqual(args.lights, draft.lights);
     if (scenario === "double submit and lighting retry" && writes.length === 2) throw new Error("Retry lighting");

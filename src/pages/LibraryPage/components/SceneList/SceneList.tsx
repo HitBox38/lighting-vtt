@@ -6,6 +6,7 @@ import {
   formatRelativeTime,
   handleActivateKey,
   openLibraryScene,
+  scenePicture,
 } from "@/pages/LibraryPage/helpers";
 import type { Doc } from "../../../../../convex/_generated/dataModel";
 
@@ -30,7 +31,7 @@ export function SceneList({ scenes }: SceneListProps) {
           style={{ animationDelay: `${Math.min(index * 30, 300)}ms` }}>
           <div className="row-span-2 h-12 w-16 shrink-0 sm:w-20 overflow-hidden rounded-md bg-muted">
             <img
-              src={scene.mapUrl}
+              {...scenePicture(scene)}
               alt={`Map for ${scene.name}`}
               className="h-full w-full object-cover"
               loading="lazy"

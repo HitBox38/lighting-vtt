@@ -12,7 +12,7 @@ import {
   tokenInstanceValidator,
 } from "./schema";
 import { creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
-import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
+import { assertCreatorMatchesIdentity, getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGTH, MAX_SCENE_NAME_LENGTH } from "./lib/spamProtection";
 
@@ -56,6 +56,7 @@ export const create = mutation({
     creatorId: v.string(),
     name: v.string(),
     mapUrl: v.string(),
+    thumbnailUrl: v.optional(v.string()),
   },
   returns: v.id("scenes"),
   handler: async (ctx, args) => {
@@ -63,7 +64,7 @@ export const create = mutation({
     if (args.name.length > MAX_SCENE_NAME_LENGTH) {
       throw new ConvexError(`Scene names must be at most ${MAX_SCENE_NAME_LENGTH} characters.`);
     }
-    if (args.mapUrl.length > MAX_MAP_URL_LENGTH) {
+    if (Math.max(args.mapUrl.length, args.thumbnailUrl?.length ?? 0) > MAX_MAP_URL_LENGTH) {
       throw new ConvexError("The map image address is too long.");
     }
     await limitSceneWrite(ctx, "createScene", args.creatorId);
@@ -71,6 +72,7 @@ export const create = mutation({
       creatorId: args.creatorId,
       name: args.name,
       mapUrl: args.mapUrl,
+      thumbnailUrl: args.thumbnailUrl,
       lights: [],
       mirrors: [],
       effects: [],
@@ -79,6 +81,32 @@ export const create = mutation({
       tokens: [],
       updatedAt: Date.now(),
     });
+  },
+});
+
+/**
+ * Store the library picture of a scene that has none. Returns false when it already has one,
+ * so the caller can delete its duplicate. `updatedAt` stays: the scene itself did not change.
+ */
+export const setThumbnail = mutation({
+  args: { id: v.id("scenes"), thumbnailUrl: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const userId = await getCurrentUserId(ctx);
+    const scene = await ctx.db.get(args.id);
+    if (!scene) {
+      throw new Error("Scene not found");
+    }
+    if (scene.creatorId !== userId) {
+      throw new Error("Unauthorized: only the scene creator can update this scene");
+    }
+    if (args.thumbnailUrl.length > MAX_MAP_URL_LENGTH) {
+      throw new ConvexError("The map image address is too long.");
+    }
+    if (scene.thumbnailUrl) return false;
+    await limitSceneActivity(ctx, "sceneEdit", userId);
+    await ctx.db.patch(args.id, { thumbnailUrl: args.thumbnailUrl });
+    return true;
   },
 });
 
