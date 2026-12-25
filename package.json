@@ -86,7 +86,6 @@
   },
   "trustedDependencies": [
     "@clerk/shared",
-    "@posthog/cli",
     "@vgpu/adapter-node",
     "bun",
     "esbuild",

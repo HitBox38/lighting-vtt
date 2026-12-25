@@ -81,7 +81,6 @@
   "trustedDependencies": [
     "esbuild",
     "@vgpu/adapter-node",
-    "@posthog/cli",
     "bun",
     "@clerk/shared",
     "webgpu",
