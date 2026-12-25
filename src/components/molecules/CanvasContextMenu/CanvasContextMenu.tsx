@@ -39,7 +39,7 @@ export function CanvasContextMenu({
           aria-hidden="true"
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className={cn("w-48", contentClassName)} align="start">
+      <DropdownMenuContent className={cn("w-48", contentClassName)} align="start" collisionPadding={8}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>,

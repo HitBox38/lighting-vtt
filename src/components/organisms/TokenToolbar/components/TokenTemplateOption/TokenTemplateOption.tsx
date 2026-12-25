@@ -40,7 +40,7 @@ export function TokenTemplateOption({
         <img
           src={option.imageUrl}
           alt={`${option.name} token`}
-          className="size-8 rounded-full object-cover"
+          className="size-8 shrink-0 rounded-full object-cover"
           style={{ border: `2px solid ${option.borderColor ?? "#ffffff"}` }}
         />
         <div className="min-w-0 flex-1">
