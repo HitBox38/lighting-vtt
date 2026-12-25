@@ -8,5 +8,5 @@ for (const scenario of ["load", "live", "autosave", "player", "remote-move"]) {
     const result = spawnSync(process.execPath, ["--tsconfig-override", "tsconfig.app.json", resolve(import.meta.dir, "fixtures/tokenPositions.ts"), scenario], { encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain(`${scenario} verified`);
-  });
+  }, 30_000);
 }

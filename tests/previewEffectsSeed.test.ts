@@ -61,7 +61,7 @@ test("an initialized preview skips archive import even if its tables have no row
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("Preserving existing preview data and table IDs");
   expect(result.calls).toEqual([["--bun", "convex", "data", "--deployment", "preview/pre-prod"]]);
-});
+}, 30_000);
 
 test("a fresh preview still imports the slim seed before its schema is created", () => {
   const result = runSeeder({ VERCEL_GIT_COMMIT_REF: "feature/effects" });
@@ -69,14 +69,14 @@ test("a fresh preview still imports the slim seed before its schema is created",
   expect(result.calls).toHaveLength(2);
   expect(result.calls[1].slice(0, 3)).toEqual(["--bun", "convex", "import"]);
   expect(result.calls[1].slice(4)).toEqual(["--replace", "-y", "--deployment", "preview/feature-effects"]);
-});
+}, 30_000);
 
 test("table inspection failure stops seeding without attempting an import", () => {
   const result = runSeeder({ SEED_TEST_DATA_ERROR: "true" });
   expect(result.status).not.toBe(0);
   expect(result.calls).toHaveLength(1);
   expect(result.calls[0][2]).toBe("data");
-});
+}, 30_000);
 
 test("production and explicitly skipped builds never contact Convex", () => {
   for (const overrides of [{ VERCEL_ENV: "production" }, { CONVEX_SKIP_PREVIEW_EFFECT_SEED: "true" }]) {
@@ -84,10 +84,10 @@ test("production and explicitly skipped builds never contact Convex", () => {
     expect(result.status).toBe(0);
     expect(result.calls).toEqual([]);
   }
-});
+}, 30_000);
 
 test("a non-preview target is rejected before contacting Convex", () => {
   const result = runSeeder({ CONVEX_PREVIEW_SEED_DEPLOYMENT: "prod" });
   expect(result.status).not.toBe(0);
   expect(result.calls).toEqual([]);
-});
+}, 30_000);

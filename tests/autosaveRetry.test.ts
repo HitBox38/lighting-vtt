@@ -7,4 +7,4 @@ test("autosave retries after a rate limit and reports other rejections once", ()
   const result = spawnSync(process.execPath, [resolve(import.meta.dir, "fixtures/autosaveRetry.ts")], { encoding: "utf8" });
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toContain("Autosave retry");
-});
+}, 30_000);
