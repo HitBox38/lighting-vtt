@@ -27,7 +27,7 @@ export function TokenAssignment({
             <div
               key={instanceId}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg border px-2 py-1",
+                "flex max-w-full items-center gap-1.5 rounded-lg border px-2 py-1",
                 "bg-linear-to-r from-muted/60 to-muted/30",
                 "hover:from-muted/80 hover:to-muted/50 transition-colors",
               )}>
@@ -36,12 +36,12 @@ export function TokenAssignment({
                 alt={`${template.name} token`}
                 width={18}
                 height={18}
-                className="size-[18px] rounded-full object-cover"
+                className="size-[18px] shrink-0 rounded-full object-cover"
                 style={{
-                  boxShadow: `0 0 0 1.5px ${template.borderColor}, 0 0 0 3px hsl(var(--background))`,
+                  boxShadow: `0 0 0 1.5px ${template.borderColor}, 0 0 0 3px var(--background)`,
                 }}
               />
-              <span className="text-[11px] font-medium">{template.name}</span>
+              <span className="truncate text-[11px] font-medium">{template.name}</span>
               <button
                 type="button"
                 className="ml-0.5 p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
@@ -64,7 +64,7 @@ export function TokenAssignment({
                 key={instanceId}
                 type="button"
                 className={cn(
-                  "flex items-center gap-1.5 rounded-lg border border-dashed",
+                  "flex max-w-full items-center gap-1.5 rounded-lg border border-dashed",
                   "px-2 py-1 text-[11px] font-medium",
                   "hover:border-primary/50 hover:bg-primary/5",
                   "active:scale-95 transition-transform duration-150",
@@ -75,10 +75,10 @@ export function TokenAssignment({
                   alt={`${template.name} token`}
                   width={18}
                   height={18}
-                  className="size-[18px] rounded-full object-cover opacity-70"
+                  className="size-[18px] shrink-0 rounded-full object-cover opacity-70"
                   style={{ border: `1.5px solid ${template.borderColor}` }}
                 />
-                {template.name}
+                <span className="truncate">{template.name}</span>
               </button>
             ))}
           </div>

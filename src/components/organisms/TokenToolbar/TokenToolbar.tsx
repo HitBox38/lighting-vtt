@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { usePostHog } from "@posthog/react";
 
-import { HudSurface } from "@/components/atoms/HudSurface";
 import { CreateTokenDialog } from "@/components/organisms/TokenToolbar/components/CreateTokenDialog";
 import { TokenTemplateSearch } from "@/components/organisms/TokenToolbar/components/TokenTemplateSearch";
 import { useCreateTokenForm } from "@/components/organisms/TokenToolbar/hooks/useCreateTokenForm";
@@ -37,8 +36,11 @@ export function TokenToolbar() {
     : "No token templates yet";
 
   return (
-    <HudSurface className="flex-wrap items-center">
-      <CreateTokenDialog form={form} />
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Tokens</h2>
+        <CreateTokenDialog form={form} />
+      </div>
       <TokenTemplateSearch
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -68,6 +70,6 @@ export function TokenToolbar() {
           });
         }}
       />
-    </HudSurface>
+    </div>
   );
 }
