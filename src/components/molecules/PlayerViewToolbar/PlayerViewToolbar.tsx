@@ -3,9 +3,7 @@ import { ANALYTICS_EVENTS } from "@/lib/analytics";
 import { Monitor } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
-import { HudSurface } from "@/components/atoms/HudSurface";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 export const PlayerViewToolbar = () => {
   const location = useLocation();
@@ -21,20 +19,9 @@ export const PlayerViewToolbar = () => {
   };
 
   return (
-    <HudSurface className="items-center">
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button size="sm" variant="outline" onClick={handleOpenPlayerView}>
-              <Monitor className="size-4 mr-2" />
-              Player View
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">
-            <p>Open player view in new window</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </HudSurface>
+    <Button size="sm" variant="ghost" title="Open player view in new window" onClick={handleOpenPlayerView}>
+      <Monitor className="size-4" />
+      Player View
+    </Button>
   );
 };

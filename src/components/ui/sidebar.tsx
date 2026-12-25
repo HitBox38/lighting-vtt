@@ -68,7 +68,7 @@ function SidebarProvider({
   return (
     <SidebarContext.Provider value={value}>
       <div
-        className="flex min-h-full w-full"
+        className="flex h-dvh w-full"
         style={
           {
             "--sidebar-width": SIDEBAR_WIDTH,
@@ -95,11 +95,12 @@ function Sidebar({ className, side: sideProp, children, ...props }: SidebarProps
       data-slot="sidebar"
       data-state={isOpen ? "open" : "closed"}
       data-side={side}
+      inert={!isOpen}
       className={cn(
         "bg-background/95 backdrop-blur-sm border-border flex h-full shrink-0 flex-col overflow-hidden transition-[width] duration-200 ease-in-out max-lg:absolute max-lg:top-20 max-lg:bottom-3 max-lg:z-30 max-lg:h-auto max-lg:rounded-xl",
         side === "left" ? "border-r" : "border-l order-last",
         side === "left" ? "max-lg:left-3" : "max-lg:right-3",
-        isOpen ? "w-(--sidebar-width)" : "w-(--sidebar-width-collapsed)",
+        isOpen ? "w-(--sidebar-width)" : "w-(--sidebar-width-collapsed) border-0",
         className
       )}
       {...props}

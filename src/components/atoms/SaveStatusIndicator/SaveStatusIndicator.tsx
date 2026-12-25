@@ -1,6 +1,5 @@
 import { CheckCircle2, CloudOff, Loader2 } from "lucide-react";
 
-import { HUD_SURFACE_CLASSNAME } from "@/components/atoms/HudSurface/constants";
 import type { SaveStatus } from "@/components/atoms/SaveStatusIndicator/types";
 import { cn } from "@/lib/utils";
 
@@ -48,7 +47,7 @@ export function SaveStatusIndicator({ status, className }: SaveStatusIndicatorPr
     <div
       role="status"
       aria-live="polite"
-      className={cn(HUD_SURFACE_CLASSNAME, "items-center gap-1.5 bg-background supports-[backdrop-filter]:bg-background px-3 py-1.5 text-sm", className)}>
+      className={cn("flex items-center gap-1.5 px-2 text-sm whitespace-nowrap", className)}>
       {statusContent(status)}
     </div>
   );

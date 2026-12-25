@@ -37,6 +37,7 @@ export function InitiativeItem({
         <>
           <Input
             type="number"
+            aria-label={`Initiative for ${tokenName}`}
             min={1}
             max={20}
             value={initiative ?? ""}
@@ -54,12 +55,12 @@ export function InitiativeItem({
             placeholder="--"
             className="h-7 w-12 px-1.5 text-center text-sm [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
-          <Button variant="ghost" size="icon-xs" onClick={() => onRoll(tokenId)} title="Roll d20">
+          <Button variant="ghost" size="icon-xs" onClick={() => onRoll(tokenId)} title="Roll d20" aria-label={`Roll initiative for ${tokenName}`}>
             <Dices className="size-3.5" />
           </Button>
         </>
       ) : null}
-      <span className="min-w-0 flex-1 truncate text-sm">{tokenName}</span>
+      <span className="min-w-0 flex-1 truncate text-sm" title={tokenName}>{tokenName}</span>
     </div>
   );
 }
