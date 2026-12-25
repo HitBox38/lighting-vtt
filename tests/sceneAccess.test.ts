@@ -69,6 +69,14 @@ test("the library list carries counts instead of scene contents", async () => {
   expect(visible({ hasLights: false, hasPresets: true })).toEqual(["Private table"]);
 });
 
+test("a stored thumbnail address is readable by the creator only", async () => {
+  const { t, owner, member, sceneId } = await setup();
+  await t.run((ctx) => ctx.db.patch(sceneId, { thumbnailUrl: "small" }));
+  expect((await owner.query(api.scenes.getByCreatorId, { creatorId: "dm" }))[0].thumbnailUrl).toBe("small");
+  expect(await owner.query(api.scenes.getById, { id: sceneId })).toMatchObject({ thumbnailUrl: "small" });
+  expect(await member.query(api.scenes.getById, { id: sceneId })).not.toHaveProperty("thumbnailUrl");
+});
+
 test("creator TV reads and account bookmark resume work without an invite", async () => {
   const { t, owner, member, sceneId } = await setup();
   expect((await owner.query(api.scenes.getById, { id: sceneId }))?._id).toBe(sceneId);
