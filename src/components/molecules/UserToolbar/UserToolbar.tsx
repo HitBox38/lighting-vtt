@@ -5,7 +5,6 @@ import {
 } from "@clerk/react";
 import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
 
-import { HudSurface } from "@/components/atoms/HudSurface";
 import { AppSettingsDialog } from "@/components/organisms/AppSettingsDialog";
 import { Button } from "@/components/ui/button";
 import { useUIPreferencesStore } from "@/stores/uiPreferencesStore";
@@ -20,7 +19,7 @@ export const UserToolbar = () => {
   const ToggleIcon = sidebarSide === "left" ? PanelLeftOpen : PanelRightOpen;
 
   return (
-    <HudSurface className="items-center">
+    <div className="flex items-center gap-2">
       <Button
         variant="ghost"
         size="icon-sm"
@@ -45,9 +44,9 @@ export const UserToolbar = () => {
       </Show>
       <Show when="signed-out">
         <SignInButton mode="modal" forceRedirectUrl={"/library"}>
-          <Button>Sign in</Button>
+          <Button size="sm">Sign in</Button>
         </SignInButton>
       </Show>
-    </HudSurface>
+    </div>
   );
 };
