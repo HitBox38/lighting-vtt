@@ -94,7 +94,7 @@ export async function uploadThumbnail(
     const [uploaded] = await helpers.uploadFiles("thumbnailUploader", {
       files: [thumbnail.file], headers: authenticatedUploadHeaders(getToken),
     });
-    // Browsers do not send the part after "#". The canvas reads the map's size from it: see getMapPreview.
+    // The map's size, so a scene can place this picture before its map has loaded. Browsers never send the part after "#".
     return { url: `${uploaded.ufsUrl}#${thumbnail.mapWidth}x${thumbnail.mapHeight}`, key: uploaded.key };
   } catch {
     return undefined;
