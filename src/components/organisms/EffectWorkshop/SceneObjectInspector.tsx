@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { EffectParamFields } from "@/components/molecules/EffectParamFields";
 import { useLightStore } from "@/stores/lightStore/lightStore";
 import { useWorkshopStore } from "@/stores/workshopStore";
@@ -47,6 +48,7 @@ function NumberControl({
       <span>{label}</span>
       <Input
         aria-label={label}
+        className="text-foreground"
         type="number"
         value={Number(value.toFixed(3))}
         min={min}
@@ -63,6 +65,25 @@ function NumberControl({
             onChange(n);
         }}
       />
+    </label>
+  );
+}
+
+function ToggleRow({
+  label,
+  checked,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex items-center justify-between text-sm">
+      {label}
+      <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </label>
   );
 }
@@ -132,8 +153,8 @@ export function SceneObjectInspector({
   const statusText = effect ? describeEffectStatus(status) : null;
   return (
     <div className="space-y-5 p-4">
-      <Button variant="ghost" size="sm" onClick={() => select(null)}>
-        <ArrowLeft className="size-4" /> In scene
+      <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => select(null)}>
+        <ArrowLeft className="size-4" /> All objects
       </Button>
       <div>
         <p className="workshop-eyebrow">Selected object</p>
@@ -160,6 +181,7 @@ export function SceneObjectInspector({
         <Button
           variant="ghost"
           size="sm"
+          className="text-destructive hover:text-destructive"
           onClick={() => {
             const undo = removeSceneObject(selection);
             select(null);
@@ -179,22 +201,16 @@ export function SceneObjectInspector({
         </Button>
       </div>
       <div className="space-y-3 border-y py-3">
-        <label className="flex items-center justify-between text-sm">
-          Visible to players
-          <input
-            type="checkbox"
-            checked={!item.hidden}
-            onChange={(e) => updateFlags({ hidden: !e.target.checked })}
-          />
-        </label>
-        <label className="flex items-center justify-between text-sm">
-          Lock editing
-          <input
-            type="checkbox"
-            checked={item.locked ?? false}
-            onChange={(e) => updateFlags({ locked: e.target.checked })}
-          />
-        </label>
+        <ToggleRow
+          label="Visible to players"
+          checked={!item.hidden}
+          onChange={(visible) => updateFlags({ hidden: !visible })}
+        />
+        <ToggleRow
+          label="Lock editing"
+          checked={item.locked ?? false}
+          onChange={(locked) => updateFlags({ locked })}
+        />
       </div>
       {light ? (
         <>
@@ -267,6 +283,7 @@ export function SceneObjectInspector({
             <input
               aria-label="Light color"
               type="color"
+              className="h-7 w-9 cursor-pointer rounded-md border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50"
               value={light.color.slice(0, 7)}
               disabled={item.locked}
               onChange={(e) =>
@@ -291,17 +308,14 @@ export function SceneObjectInspector({
               />
             ))}
           </div>
-          <label className="flex items-center justify-between text-sm">
-            Keep mirror length
-            <input
-              type="checkbox"
-              checked={mirror.fixedWidth ?? false}
-              disabled={item.locked}
-              onChange={(e) =>
-                state.updateMirror(mirror.id, { fixedWidth: e.target.checked })
-              }
-            />
-          </label>
+          <ToggleRow
+            label="Keep mirror length"
+            checked={mirror.fixedWidth ?? false}
+            disabled={item.locked}
+            onChange={(fixedWidth) =>
+              state.updateMirror(mirror.id, { fixedWidth })
+            }
+          />
           <p className="text-xs text-muted-foreground">
             Reflects light along this segment. Move the endpoints to aim the
             reflection.
@@ -353,6 +367,7 @@ export function SceneObjectInspector({
               <Button
                 variant="ghost"
                 size="sm"
+                className="-ml-3"
                 disabled={item.locked}
                 onClick={() =>
                   state.updateEffect(effect.id, {
