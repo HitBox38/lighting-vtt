@@ -76,6 +76,8 @@ const GRID_STEP = 32;
 const GRID_COLOR = 0x51483e;
 const BACKGROUND = 0x1b1916;
 const DEFAULT_RADIUS_FRACTION = 0.38;
+/** Drawing the placeholder costs more than most compiles, so a new preview only shows it when the effect is slow to arrive. */
+const PLACEHOLDER_DELAY_MS = 300;
 
 /**
  * Script previews run in a fixed virtual map so a script sees stable, table-like
@@ -634,6 +636,8 @@ export function EffectPreview({
         }
         return;
       }
+      // Lost mid-compile: onLost already told the author, and restoring compiles again.
+      if (stage.deviceLost && stage.backend === "webgl") return;
       setCompiled({ key, result });
       onCompiledRef.current?.(result, stage.backend);
     });
@@ -790,7 +794,8 @@ export function EffectPreview({
       clock.last = now;
       const seconds = clock.seconds;
       if (stage.mesh) stage.mesh.visible = enabled;
-      stage.fallback.visible = enabled && !isScript && !stage.mesh;
+      const compiling = stage.fallbackStatus === "compiling" && now - stage.startedAt < PLACEHOLDER_DELAY_MS;
+      stage.fallback.visible = enabled && !isScript && !stage.mesh && !compiling;
       stage.scriptLayer.visible = enabled && isScript;
 
       stage.fallback.position.set(cx, cy);
