@@ -140,6 +140,19 @@ if (scenario === "autosave") {
   assert.deepEqual(saves[0].tokens.map(({ x, y }) => ({ x, y })), [healed, { x: 1, y: 2 }], "the next save stores usable positions");
 }
 
+if (scenario === "player-move") {
+  const render = open();
+  const scene = makeScene(10, 20);
+  await render(scene);
+  await render(makeScene(30, 40));
+  assert.deepEqual(token(), { x: 30, y: 40 });
+  assert.equal(saves.length, 0, "a player's move does not make the DM's tab save the scene");
+  useTokenStore.getState().updateTokenInstance("hero", { x: 50, y: 60 });
+  await render({ ...makeScene(30, 40), activePlayerIds: ["player"] });
+  assert.deepEqual(token(), { x: 50, y: 60 }, "an unrelated update does not take back the DM's own move");
+  assert.equal(saves.length, 1);
+}
+
 if (scenario === "player") {
   const render = open(false);
   await render(makeScene(NaN, 5));
