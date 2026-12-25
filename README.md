@@ -94,7 +94,7 @@ Bun is the package manager; commit `bun.lock` when updating dependencies. The
 `packageManager` field and the project Bun dependency track Bun 1.4.2.
 
 `react-native` is overridden with the empty package in `third_party/empty-package`.
-Clerk pulls it in through an optional wallet dependency, and it brings about 300
+Clerk pulls it in through an optional wallet dependency, and it brings about 140
 packages that a web build never loads.
 
 `bun run build` uses TypeScript 7 (`tsc`). The `typescript` package name aliases
