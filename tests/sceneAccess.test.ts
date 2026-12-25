@@ -46,6 +46,14 @@ test("scene enumeration is scoped to the authenticated creator", async () => {
   expect(await outsider.query(api.scenes.getByCreatorId, { creatorId: "outsider" })).toEqual([]);
 });
 
+test("a stored thumbnail address is readable by the creator only", async () => {
+  const { t, owner, member, sceneId } = await setup();
+  await t.run((ctx) => ctx.db.patch(sceneId, { thumbnailUrl: "small" }));
+  expect((await owner.query(api.scenes.getByCreatorId, { creatorId: "dm" }))[0].thumbnailUrl).toBe("small");
+  expect(await owner.query(api.scenes.getById, { id: sceneId })).toMatchObject({ thumbnailUrl: "small" });
+  expect(await member.query(api.scenes.getById, { id: sceneId })).not.toHaveProperty("thumbnailUrl");
+});
+
 test("creator TV reads and account bookmark resume work without an invite", async () => {
   const { t, owner, member, sceneId } = await setup();
   expect((await owner.query(api.scenes.getById, { id: sceneId }))?._id).toBe(sceneId);
@@ -123,7 +131,6 @@ test("guest read proof is scoped to current player, scene and token, including r
   });
   const proof = { id: sceneId, playerId, guestToken };
   for (const caller of [t, outsider]) {
-    expect((await caller.query(api.scenes.getById, proof))?._id).toBe(sceneId);
     expect((await caller.query(api.scenes.getById, proof))?._id).toBe(sceneId);
   }
   for (const wrong of [
