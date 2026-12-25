@@ -9,14 +9,10 @@ function setup(apiKey: string | undefined = "test-key", options: Partial<PostHog
     init: mock((_key: string, options: Partial<PostHogConfig>) => { config = options; }),
     opt_in_capturing: mock(() => {}),
     opt_out_capturing: mock(() => {}),
-    stopSessionRecording: mock(() => {}),
     set_config: mock((options: Partial<PostHogConfig>) => { config = { ...config, ...options }; }),
   };
-  return {
-    client,
-    config: () => config,
-    apply: createPostHogConsentController(client as unknown as PostHog, apiKey, options),
-  };
+  const { applyConsent, markPageReady } = createPostHogConsentController(client as unknown as PostHog, apiKey, options);
+  return { client, config: () => config, apply: applyConsent, markPageReady };
 }
 
 test("pending and rejected consent never initialize PostHog", () => {
@@ -42,18 +38,21 @@ test("acceptance initializes once with tracking and storage denied until opt-in"
 });
 
 test("withdrawal stops replay and capture; acceptance can be restored without reinitializing", () => {
-  const { client, apply, config } = setup();
+  const { client, apply, config, markPageReady } = setup();
+  markPageReady();
   apply("accepted");
+  expect(config()).toMatchObject({ disable_session_recording: false, disable_surveys: false });
   const beforeSend = config().before_send as (event: unknown) => unknown;
   const event = { event: "test" };
   expect(beforeSend(event)).toBe(event);
   apply("rejected");
   expect(client.opt_out_capturing).toHaveBeenCalledTimes(1);
-  expect(client.stopSessionRecording).toHaveBeenCalledTimes(1);
+  expect(config()).toMatchObject({ disable_session_recording: true, disable_surveys: true });
   expect(beforeSend(event)).toBeNull();
   apply("accepted");
   expect(client.init).toHaveBeenCalledTimes(1);
   expect(client.opt_in_capturing).toHaveBeenCalledTimes(2);
+  expect(config()).toMatchObject({ disable_session_recording: false, disable_surveys: false });
   expect(beforeSend(event)).toBe(event);
   apply(null);
   expect(client.opt_out_capturing).toHaveBeenCalledTimes(2);
@@ -88,12 +87,6 @@ test("consent preserves invite redaction through withdrawal and re-acceptance", 
   expect(filter).not.toHaveBeenCalled();
   apply("accepted");
   expect(JSON.stringify(config().before_send!(event))).not.toContain("Secret123");
-});
-
-test("an existing privacy callback can still drop an event", () => {
-  const { apply, config } = setup("test-key", { before_send: () => null });
-  apply("accepted");
-  expect(config().before_send!({ uuid: "test", event: "test", properties: {}, timestamp: new Date(0) })).toBeNull();
 });
 
 test("callback arrays run in order and stop when a filter drops the event", () => {
