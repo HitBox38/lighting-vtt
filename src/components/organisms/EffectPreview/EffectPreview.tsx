@@ -13,6 +13,7 @@ import {
 import { drawEffectFallback } from "@/lib/effects/fallback";
 import { watchDeviceLoss } from "@/lib/effects/deviceLoss";
 import { queuePreviewBoot } from "@/lib/effects/previewBootQueue";
+import { renderOnChange, requestFrame } from "@/lib/renderOnChange";
 import {
   backendLanguage,
   createEffectShader,
@@ -499,6 +500,7 @@ export function EffectPreview({
       }
       host.appendChild(app.canvas);
       app.ticker.maxFPS = 60;
+      renderOnChange(app);
       const backdrop = new PixiGraphics();
       backdrop.eventMode = "none";
       const fallback = new PixiGraphics();
@@ -825,10 +827,13 @@ export function EffectPreview({
         uniforms.uRadius = radius;
         uniforms.uRotation = 0;
         stage.handle.uniforms.update();
+        if (!paused && enabled) requestFrame(stage.app);
       }
     };
 
     stage.app.ticker.add(tick);
+    // Parameters reach the shader as uniforms, so a paused preview needs one frame to show them.
+    requestFrame(stage.app);
     return () => {
       // On unmount the boot cleanup has already destroyed the app (and its ticker).
       if (!stage.disposed) stage.app.ticker.remove(tick);

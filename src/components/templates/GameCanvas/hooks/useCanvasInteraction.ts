@@ -16,6 +16,7 @@ import {
 } from "@/components/templates/GameCanvas/helpers";
 import { useTokenManager } from "@/stores/tokenStore/hooks/useTokenManager";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
+import { renderOnChange } from "@/lib/renderOnChange";
 
 export function useCanvasInteraction({
   isGM,
@@ -231,6 +232,7 @@ export function useCanvasInteraction({
 
   const handleAppInit = (app: PixiApplication) => {
     appRef.current = app;
+    renderOnChange(app);
     const canvas = getCanvasFromApp(app);
     if (canvas) {
       attachInteractionHandlers(canvas, app);
