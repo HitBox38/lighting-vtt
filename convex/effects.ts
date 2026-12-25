@@ -38,9 +38,9 @@ import { findThumbnail, requestThumbnail, withThumbnail } from "./lib/thumbnailJ
 const CATALOG_PAGE_BYTES = 4 * 1024 * 1024;
 
 /**
- * Bounds one catalog page. The row limit also covers pages that end at a cursor,
- * which ignore `numItems`. When a read limit ends a page early, Convex returns a
- * split cursor and `usePaginatedQuery` loads the page in two halves.
+ * Bounds one catalog page. When a read limit ends a page early, Convex returns a
+ * split cursor and `usePaginatedQuery` loads the page in two halves. Convex ignores
+ * all of these limits for pages that end at a cursor and reads the whole range.
  */
 const catalogPage = (opts: PaginationOptions): PaginationOptions => ({
   ...opts,
@@ -440,13 +440,22 @@ export const getVersions = query({
       throw new ConvexError(`Request at most ${EFFECT_LIMITS.maxInstancesPerScene} effect versions at a time.`);
     }
     const userId = await getCurrentUserIdOrNull(ctx);
-    const scene = args.sceneId ? await ctx.db.get(args.sceneId) : null;
-    const readableScene = scene && await canReadScene(ctx, scene, args) ? scene : null;
-    const pinnedByScene = new Set(
-      (readableScene?.effects ?? [])
-        .filter((instance) => !instance.hidden || readableScene?.creatorId === userId)
-        .map((instance) => `${instance.effectId}@${instance.version}`),
-    );
+    // Reading the scene makes this query, source payloads included, rerun for every
+    // viewer on each autosave and token move. Only refs the caller cannot read on
+    // their own need it, so it is loaded the first time one comes up.
+    let sceneGrants: Promise<{ authorId: string; pins: Set<string> } | null> | undefined;
+    const loadSceneGrants = async () => {
+      const scene = args.sceneId ? await ctx.db.get(args.sceneId) : null;
+      if (!scene || !await canReadScene(ctx, scene, args)) return null;
+      return {
+        authorId: scene.creatorId,
+        pins: new Set(
+          (scene.effects ?? [])
+            .filter((instance) => !instance.hidden || scene.creatorId === userId)
+            .map((instance) => `${instance.effectId}@${instance.version}`),
+        ),
+      };
+    };
 
     const versioned = await versionReleasesEnabled(ctx);
     const effectCache = new Map<string, Doc<"effects"> | null>();
@@ -471,12 +480,12 @@ export const getVersions = query({
       // or refs to effects that were public before being made private. Only the
       // author can share private source through their own table. Hidden effects
       // remain author-only, including on the author's table.
-      const readable =
-        canReadEffect(effect, userId) ||
-        (effect.visibility !== "hidden" &&
-          scene?.creatorId === effect.authorId &&
-          pinnedByScene.has(key));
-      if (!readable) continue;
+      const sharedByScene = async () => {
+        if (effect.visibility === "hidden") return false;
+        const grants = await (sceneGrants ??= loadSceneGrants());
+        return grants?.authorId === effect.authorId && grants.pins.has(key);
+      };
+      if (!canReadEffect(effect, userId) && !await sharedByScene()) continue;
 
       const row = await ctx.db
         .query("effectVersions")
@@ -484,7 +493,7 @@ export const getVersions = query({
           q.eq("effectId", id).eq("version", ref.version),
         )
         .unique();
-      if (row && (canReadVersion(effect, row, userId, versioned) || (effect.visibility !== "hidden" && readableScene?.creatorId === effect.authorId && pinnedByScene.has(key)))) out.push(omitOversizedMetadata(row));
+      if (row && (canReadVersion(effect, row, userId, versioned) || await sharedByScene())) out.push(omitOversizedMetadata(row));
     }
     return out;
   },
