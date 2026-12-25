@@ -134,12 +134,16 @@ test("a removed account loses presence at once and regains it by joining again",
   const member = t.withIdentity({ subject: "member" });
   const other = t.withIdentity({ subject: "other" });
   await other.mutation(api.players.joinScene, join);
+  const library = () => member.query(api.players.getBookmarkPresence, { clerkUserId: "member" });
   for (let i = 0; i < 2; i++) {
     const playerId = await member.mutation(api.players.joinScene, join);
+    // convex-test can run a transaction up to 1 ms ahead of the frozen clock.
+    expect(await library()).toEqual([{ sceneId, lastSeen: now, onlineForMs: expect.closeTo(45_000, -1) }]);
     expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId })).toBe(now);
     await dm.mutation(api.players.removePlayer, { ...beat, playerId });
     expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId })).toBeNull();
     // The bookmark stays for rejoining, but gives no access.
+    expect(await library()).toEqual([]);
     expect(await member.query(api.players.getPlayerBookmarks, { clerkUserId: "member" })).toHaveLength(1);
     expect(await other.query(api.players.getDmLastSeen, { sceneId })).toBe(now);
   }
