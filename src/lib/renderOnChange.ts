@@ -12,8 +12,10 @@ export const AWAKE_MS = 500;
 /** The longest time between two frames of an animation: 60 per second, with room for a 59.94 Hz or 119.88 Hz screen. */
 const ANIMATION_FRAME_MS = 1000 / 60 + 0.25;
 
-/** The screen's refresh time is the median of this many, so late refreshes do not count. */
+/** The screen's refresh time is the median of this many times between refreshes, so late ones do not count. */
 const REFRESH_SAMPLES = 9;
+
+const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
 
 interface Loop {
   wake: () => void;
@@ -105,10 +107,12 @@ export function renderOnChange(app: Application): void {
   let idleMs = 0;
   let safetyChecks = 0;
   let software: boolean | undefined;
+  let lastTick = 0;
   let lastDraw = 0;
-  /** When the last refresh passed without a draw; 0 after a draw, which can take longer than a refresh and hide its length. */
-  let undrawnAt = 0;
-  let refreshes: number[] = [];
+  let afterDraw = true;
+  let times: number[] = [];
+  /** Without those after a draw, which can take longer than a refresh and hide its length. */
+  let undrawnTimes: number[] = [];
   /** Starts below any real screen's. Then a screen faster than 60 Hz always has undrawn refreshes to measure. */
   let refreshMs = 1;
   let safetyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -175,11 +179,18 @@ export function renderOnChange(app: Application): void {
   app.ticker.add(
     (ticker) => {
       const now = ticker.lastTime + ticker.elapsedMS;
-      if (undrawnAt) refreshes.push(now - undrawnAt);
-      undrawnAt = 0;
-      if (refreshes.length === REFRESH_SAMPLES) {
-        refreshMs = refreshes.sort((a, b) => a - b)[REFRESH_SAMPLES >> 1];
-        refreshes = [];
+      times.push(now - lastTick);
+      if (!afterDraw) undrawnTimes.push(now - lastTick);
+      lastTick = now;
+      afterDraw = true;
+      if (times.length === REFRESH_SAMPLES) {
+        // Draws only make these longer, so a shorter one means a faster screen, even when every refresh is drawn.
+        refreshMs = Math.min(refreshMs, median(times));
+        times = [];
+      }
+      if (undrawnTimes.length === REFRESH_SAMPLES) {
+        refreshMs = median(undrawnTimes);
+        undrawnTimes = [];
       }
       // Measured in time, not in ticks, so a device that misses refreshes does not skip any more of them.
       const wait = (Math.floor(ANIMATION_FRAME_MS / refreshMs) - 0.5) * refreshMs;
@@ -199,7 +210,7 @@ export function renderOnChange(app: Application): void {
       if (!ticker.started) return;
       idleMs += ticker.deltaMS;
       if (idleMs < AWAKE_MS) {
-        undrawnAt = now;
+        afterDraw = false;
         return;
       }
       watchChanges(renderGroup, wake);

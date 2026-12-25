@@ -330,6 +330,14 @@ test("an effect never waits longer after the refresh rate changes, and soon foll
   expect(pattern(20, 1000 / 144)).toMatch(/^(x\.){10}$|^(\.x){10}$/);
 });
 
+test.each([
+  [60, 120, 60], [60, 240, 60], [75, 120, 60], [75, 144, 72], [90, 144, 72], [100, 165, 82.5], [100, 180, 60],
+])("moving a running effect from a %p Hz to a %p Hz screen brings it to %p frames per second", (from, to, rate) => {
+  const { frames } = setupEffect(from);
+  frames(20, 1000 / to);
+  expect(Math.abs(frames(to * 2, 1000 / to) / 2 - rate)).toBeLessThanOrEqual(1);
+});
+
 test("a device that misses refreshes does not skip any more of them", () => {
   const { app, pattern } = setupEffect(120);
   // Each drawn frame takes 20 ms, so the next refresh it can use comes after 25 ms; an undrawn one costs nothing.
