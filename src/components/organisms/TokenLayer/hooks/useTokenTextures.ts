@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Assets, Texture as PixiTexture } from "pixi.js";
+import "@/lib/imageLoader";
 import type { TokenTemplate } from "@shared/index";
 
 export function useTokenTextures(templates: TokenTemplate[]) {
