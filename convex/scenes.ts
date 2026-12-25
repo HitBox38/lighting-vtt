@@ -21,7 +21,7 @@ import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGT
 // ---------------------------------------------------------------------------
 
 const sceneSummaryValidator = v.object({
-  ...sceneDocValidator.pick("_id", "_creationTime", "name", "mapUrl", "updatedAt").fields,
+  ...sceneDocValidator.pick("_id", "_creationTime", "name", "mapUrl", "thumbnailUrl", "updatedAt").fields,
   lightCount: v.number(),
   presetCount: v.number(),
 });
@@ -49,8 +49,8 @@ export const getSummariesByCreatorId = query({
       .query("scenes")
       .withIndex("by_creatorId", (q) => q.eq("creatorId", args.creatorId))
       .collect();
-    return scenes.map(({ _id, _creationTime, name, mapUrl, updatedAt, lights, presets }) => ({
-      _id, _creationTime, name, mapUrl, updatedAt, lightCount: lights.length, presetCount: presets.length,
+    return scenes.map(({ _id, _creationTime, name, mapUrl, thumbnailUrl, updatedAt, lights, presets }) => ({
+      _id, _creationTime, name, mapUrl, thumbnailUrl, updatedAt, lightCount: lights.length, presetCount: presets.length,
     }));
   },
 });

@@ -31,6 +31,7 @@ test("only the creator can add a missing thumbnail, once, without touching the s
   expect(await dm.mutation(api.scenes.setThumbnail, { id, thumbnailUrl: "from another tab" })).toBe(false);
   expect(await t.run((ctx) => ctx.db.get(id))).toEqual({ ...before!, thumbnailUrl: "small" });
   expect((await dm.query(api.scenes.getByCreatorId, { creatorId: "dm" }))[0].thumbnailUrl).toBe("small");
+  expect((await dm.query(api.scenes.getSummariesByCreatorId, { creatorId: "dm" }))[0].thumbnailUrl).toBe("small");
   expect(await player.query(api.scenes.getById, { id })).not.toHaveProperty("thumbnailUrl");
 
   const created = await dm.mutation(api.scenes.create, { creatorId: "dm", name: "New", mapUrl: "map", thumbnailUrl: "small" });
