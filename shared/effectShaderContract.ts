@@ -407,6 +407,15 @@ function stripComments(source: string): string {
   return out;
 }
 
+/**
+ * False only when an author's source cannot depend on `fx.time` or the uniform behind it: neither can
+ * be read without writing "time". Comments count too, because a comment stripper that disagrees with
+ * the compiler would freeze a moving effect. So does a backslash, which can split a GLSL word over two lines.
+ */
+export function usesTime(authorSource: string): boolean {
+  return /time|\\/i.test(authorSource);
+}
+
 function hasEntryPoint(language: ShaderLanguage, stripped: string): boolean {
   switch (language) {
     case "wgsl":

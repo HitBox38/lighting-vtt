@@ -6,6 +6,7 @@ import {
   Mesh as PixiMesh,
   Texture as PixiTexture,
   type MeshGeometry,
+  type Rectangle,
   type Renderer,
   type Shader,
 } from "pixi.js";
@@ -17,6 +18,7 @@ import { effectRefKey, useEffectDefinitions } from "@/lib/effects/hooks/useEffec
 import { watchDeviceLoss } from "@/lib/effects/deviceLoss";
 import { requestFrame } from "@/lib/renderOnChange";
 import {
+  backendLanguage,
   createEffectShader,
   effectCacheKey,
   effectRegistry,
@@ -26,6 +28,7 @@ import {
   type CompiledEffect,
   type EffectShaderHandle,
 } from "@/lib/effects/effectRegistry";
+import { usesTime } from "@/lib/effects/shaderContract";
 import { packParamValues } from "@shared/effects";
 
 import { drawEffectFallback } from "@/lib/effects/fallback";
@@ -49,6 +52,8 @@ interface InstanceNode {
   mesh: PixiMesh<MeshGeometry, Shader> | null;
   handle: EffectShaderHandle | null;
   fallback: PixiGraphics | null;
+  /** The shader reads the time, so its picture changes on its own. */
+  animated: boolean;
 }
 
 /**
@@ -57,6 +62,21 @@ interface InstanceNode {
  * signal a browser gives us.
  */
 const SUSPECT_WINDOW_MS = 5_000;
+
+/** Room around an effect's quad for rounding and anti-aliasing, in CSS pixels. */
+const SCREEN_MARGIN = 16;
+
+/**
+ * True when any part of the effect may be in view. This is where the last draw put it. Moving the
+ * effect or the camera causes a draw by itself, so an effect that enters the view is seen here one
+ * tick later, in time for the next frame.
+ */
+function isOnScreen(mesh: PixiMesh<MeshGeometry, Shader>, screen: Rectangle): boolean {
+  const { a, b, tx, ty } = mesh.worldTransform;
+  // The quad's corners are √2 radii from its centre, at any rotation.
+  const reach = Math.hypot(a, b) * Math.SQRT2 + SCREEN_MARGIN;
+  return tx + reach > 0 && ty + reach > 0 && tx - reach < screen.width && ty - reach < screen.height;
+}
 
 function destroyNode(node: InstanceNode): void {
   node.mesh?.destroy({ children: false, texture: false, textureSource: false });
@@ -212,18 +232,18 @@ export function EffectLayer({ isGM = true, mapTexture, remotePlayerId }: Props) 
           destroyNode(existing);
           nodes.delete(instance.id);
         }
-        if (program) {
+        if (program && definition) {
           const handle = createEffectShader(program, mapSource);
           const mesh = new PixiMesh({ geometry: getEffectQuadGeometry(), shader: handle.shader });
           mesh.eventMode = "none";
           container.addChild(mesh);
-          node = { mode: "mesh", programKey, refKey, mesh, handle, fallback: null };
+          node = { mode: "mesh", programKey, refKey, mesh, handle, fallback: null, animated: usesTime(definition[backendLanguage(backend)] ?? "") };
           lastActivatedRef.current = { instanceId: instance.id, at: performance.now() };
         } else {
           const fallback = new PixiGraphics();
           fallback.eventMode = "none";
           container.addChild(fallback);
-          node = { mode: "fallback", programKey: null, refKey, mesh: null, handle: null, fallback };
+          node = { mode: "fallback", programKey: null, refKey, mesh: null, handle: null, fallback, animated: false };
         }
         nodes.set(instance.id, node);
       }
@@ -256,11 +276,14 @@ export function EffectLayer({ isGM = true, mapTexture, remotePlayerId }: Props) 
     });
 
     container.sortChildren();
+    // Pixi does not record changed uniforms, such as a parameter or the map.
+    requestFrame(app);
     setStatuses("shader", statuses);
-  }, [visibleEffects, definitions, compiled, disabled, isLoading, isGM, mapTexture, renderer, backend, setStatuses]);
+  }, [app, visibleEffects, definitions, compiled, disabled, isLoading, isGM, mapTexture, renderer, backend, setStatuses]);
 
   // -------------------------------------------------------------------------
-  // Animate: time and viewport are the only uniforms that change every frame
+  // Animate: time is the only uniform that changes every frame; the viewport changes with a resize,
+  // which draws by itself. Ask for the next frame only while someone can see an effect move.
   // -------------------------------------------------------------------------
   useTick(() => {
     if (!renderer) return;
@@ -271,13 +294,13 @@ export function EffectLayer({ isGM = true, mapTexture, remotePlayerId }: Props) 
     const height = renderer.height;
     let animating = false;
     for (const node of nodesRef.current.values()) {
-      if (!node.handle) continue;
+      if (!node.handle || !node.mesh) continue;
       const uniforms = node.handle.uniforms.uniforms;
       uniforms.uTime = seconds;
       uniforms.uViewport[0] = width;
       uniforms.uViewport[1] = height;
       node.handle.uniforms.update();
-      animating = true;
+      animating ||= node.animated && isOnScreen(node.mesh, app.screen);
     }
     if (animating) requestFrame(app);
   });
