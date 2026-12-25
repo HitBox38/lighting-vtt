@@ -15,10 +15,10 @@ function jpeg(size = largeSize) {
   });
 }
 
-function png(animated: boolean) {
+function png(animated: boolean, size = largeSize) {
   const chunk = new Uint8Array(12);
   new DataView(chunk.buffer).setUint32(4, animated ? 0x6163544c : 0x49444154);
-  return new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk, new Uint8Array(largeSize)], "token.png", { type: "image/png" });
+  return new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk, new Uint8Array(size - 20)], "token.png", { type: "image/png" });
 }
 
 beforeEach(() => {
@@ -46,6 +46,28 @@ afterEach(() => {
 
 test("small files and animated PNGs bypass decoding", async () => {
   for (const file of [jpeg(1024), png(true)]) expect(await compressImage(file)).toBe(file);
+  expect(decode).not.toHaveBeenCalled();
+});
+
+test("a PNG below 1 MB becomes WebP only when that is at least four times smaller", async () => {
+  const size = 200 * 1024;
+  const file = png(false, size);
+  encoded = new Blob([new Uint8Array(size / 4)], { type: "image/webp" });
+  const result = await compressImage(file);
+  expect([result.name, result.type, result.size]).toEqual(["token.webp", "image/webp", size / 4]);
+  // Pixel art and flat icons save less, and lossy WebP would blur them.
+  encoded = new Blob([new Uint8Array(size / 4 + 1)], { type: "image/webp" });
+  expect(await compressImage(file)).toBe(file);
+  // A browser without a WebP encoder returns PNG.
+  encoded = new Blob(["fallback"], { type: "image/png" });
+  expect(await compressImage(file)).toBe(file);
+  expect(bitmap.close).toHaveBeenCalledTimes(3);
+});
+
+test("tiny PNGs, small animated PNGs and JPEGs below 1 MB bypass decoding", async () => {
+  for (const file of [png(false, 32 * 1024 - 1), png(true, 200 * 1024), jpeg(1024 * 1024 - 1)]) {
+    expect(await compressImage(file)).toBe(file);
+  }
   expect(decode).not.toHaveBeenCalled();
 });
 
