@@ -12,7 +12,7 @@ export const AWAKE_MS = 500;
 /** The longest time between two frames of an animation: 60 per second, with room for a 59.94 Hz or 119.88 Hz screen. */
 const ANIMATION_FRAME_MS = 1000 / 60 + 0.25;
 
-/** The screen's refresh time is the median of this many, so late frames do not count. */
+/** The screen's refresh time is the median of this many, so late refreshes do not count. */
 const REFRESH_SAMPLES = 9;
 
 interface Loop {
@@ -105,11 +105,12 @@ export function renderOnChange(app: Application): void {
   let idleMs = 0;
   let safetyChecks = 0;
   let software: boolean | undefined;
-  let lastTick = 0;
   let lastDraw = 0;
+  /** When the last refresh passed without a draw; 0 after a draw, which can take longer than a refresh and hide its length. */
+  let undrawnAt = 0;
   let refreshes: number[] = [];
-  /** Until it is known, animations draw on every refresh. */
-  let refreshMs = Infinity;
+  /** Starts below any real screen's. Then a screen faster than 60 Hz always has undrawn refreshes to measure. */
+  let refreshMs = 1;
   let safetyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const wake = () => {
@@ -174,19 +175,20 @@ export function renderOnChange(app: Application): void {
   app.ticker.add(
     (ticker) => {
       const now = ticker.lastTime + ticker.elapsedMS;
-      refreshes.push(now - lastTick);
-      lastTick = now;
+      if (undrawnAt) refreshes.push(now - undrawnAt);
+      undrawnAt = 0;
       if (refreshes.length === REFRESH_SAMPLES) {
         refreshMs = refreshes.sort((a, b) => a - b)[REFRESH_SAMPLES >> 1];
         refreshes = [];
       }
       // Measured in time, not in ticks, so a device that misses refreshes does not skip any more of them.
       const wait = (Math.floor(ANIMATION_FRAME_MS / refreshMs) - 0.5) * refreshMs;
-      const animate = animating.delete(app) && now - lastDraw >= wait;
+      const animate = animating.has(app) && now - lastDraw >= wait;
 
       const { renderGroup } = app.stage;
       const changed = !renderGroup || hasPendingChanges(renderGroup);
       if (requested.delete(app) || changed || animate) {
+        animating.delete(app);
         idleMs = 0;
         lastDraw = now;
         // Only does something when a safety check found a change that failed to wake the loop.
@@ -196,7 +198,10 @@ export function renderOnChange(app: Application): void {
       }
       if (!ticker.started) return;
       idleMs += ticker.deltaMS;
-      if (idleMs < AWAKE_MS) return;
+      if (idleMs < AWAKE_MS) {
+        undrawnAt = now;
+        return;
+      }
       watchChanges(renderGroup, wake);
       ticker.stop();
       safetyTimer = setTimeout(safetyDraw, SAFETY_DRAW_MS);

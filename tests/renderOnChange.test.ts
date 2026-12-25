@@ -339,12 +339,48 @@ test("a device that misses refreshes does not skip any more of them", () => {
   expect(app.draws).toBeGreaterThan(60);
 });
 
+test("a single animated frame asked for right after a draw waits for its turn instead of being dropped", () => {
+  const { pixi, frames } = setup();
+  frames(SETTLE, 1000 / 240);
+  requestFrame(pixi);
+  expect(frames(1, 1000 / 240)).toBe(1);
+  requestAnimatedFrame(pixi);
+  expect(Array.from({ length: 8 }, () => frames(1, 1000 / 240))).toEqual([0, 0, 0, 1, 0, 0, 0, 0]);
+});
+
+test.each([[180, 9], [240, 9], [360, 9], [240, 11]])("slow draws on a %p Hz screen, %p ms each, do not hide its refresh rate", (hz, drawMs) => {
+  const refreshMs = 1000 / hz;
+  const canvas = setup();
+  canvas.ticker.add(() => requestAnimatedFrame(canvas.pixi));
+  /** Draws per second, when the refreshes that pass during a draw are missed. */
+  const rate = () => {
+    let drew = 0;
+    let draws = 0;
+    let time = 0;
+    while (time < 1000) {
+      const step = drew ? Math.ceil(drawMs / refreshMs) * refreshMs : refreshMs;
+      drew = canvas.frames(1, step);
+      draws += drew;
+      time += step;
+    }
+    return draws;
+  };
+  rate();
+  expect(rate()).toBeLessThanOrEqual(62);
+  // Panning draws every refresh, so nothing can be measured then.
+  const pan = () => { canvas.map.x += 1; };
+  canvas.ticker.add(pan);
+  rate();
+  canvas.ticker.remove(pan);
+  expect(rate()).toBeLessThanOrEqual(62);
+});
+
 test("frame times in whole milliseconds, as in Safari and Firefox, do not change the rhythm", () => {
   const { pattern } = setupEffect(175);
   const at = (i: number) => Math.floor((i * 1000) / 175);
   let frames = "";
   for (let i = 1; i <= 60; i++) frames += pattern(1, at(i) - at(i - 1));
-  expect(frames.slice(20)).toBe("x.".repeat(20));
+  expect(frames.slice(20)).toMatch(/^(x\.){20}$|^(\.x){20}$/);
 });
 
 test("an effect wakes a sleeping canvas and keeps it awake", () => {
