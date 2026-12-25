@@ -60,7 +60,9 @@ export function FrameCounter({ appRef }: Props) {
     // Sampled on a timer because the ticker stops while the scene is idle.
     const sampler = setInterval(() => {
       const now = performance.now();
-      setStats({ fps: Math.round((windowFrames * 1000) / (now - lastSample)), frames: totalFrames });
+      const fps = Math.round((windowFrames * 1000) / (now - lastSample));
+      const frames = totalFrames;
+      setStats((prev) => (prev.fps === fps && prev.frames === frames ? prev : { fps, frames }));
       windowFrames = 0;
       lastSample = now;
     }, SAMPLE_INTERVAL_MS);

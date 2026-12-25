@@ -10,9 +10,10 @@ let queued = new Map<number, FrameRequestCallback>();
 let frameId = 0;
 const newPage = () => Object.assign(new EventTarget(), { hidden: false });
 let page = newPage();
-const real = { document: globalThis.document, raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame };
+const real = { document: globalThis.document, raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame, autoStart: Ticker.system.autoStart };
 beforeEach(() => {
   now = 1000;
+  Ticker.system.lastTime = now;
   queued = new Map();
   page = newPage();
   clock = spyOn(performance, "now").mockImplementation(() => now);
@@ -24,6 +25,8 @@ beforeEach(() => {
   jest.useFakeTimers();
 });
 afterEach(() => {
+  Ticker.system.stop();
+  Ticker.system.autoStart = real.autoStart;
   jest.useRealTimers();
   clock.mockRestore();
   Object.assign(globalThis, { document: real.document, requestAnimationFrame: real.raf, cancelAnimationFrame: real.caf });
@@ -39,10 +42,12 @@ function refresh(count: number) {
   let asked = 0;
   for (let i = 0; i < count; i++) {
     now += 1000 / 60;
+    // Every callback in a frame gets the same time, however long the earlier ones took.
+    const frame = now;
     const callbacks = [...queued.values()];
     queued.clear();
     if (callbacks.length) asked++;
-    for (const callback of callbacks) callback(now);
+    for (const callback of callbacks) callback(frame);
   }
   return asked;
 }
@@ -147,7 +152,20 @@ test("a sleeping canvas is drawn now and then as a safety net, but not in a hidd
   expect(app.draws - before).toBe(3);
 });
 
-test("Pixi's shared ticker runs while any canvas is awake", () => {
+test("hiding the tab does not wake a sleeping canvas", () => {
+  const { app, frames } = setup();
+  frames(SETTLE);
+  const before = app.draws;
+  page.hidden = true;
+  page.dispatchEvent(new Event("visibilitychange"));
+  expect(queued.size).toBe(0);
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  refresh(1);
+  expect(app.draws - before).toBe(1);
+});
+
+test("Pixi's shared ticker runs once per frame while any canvas is awake", () => {
   const still = setup();
   const playing = setup();
   let ticks = 0;
@@ -155,10 +173,15 @@ test("Pixi's shared ticker runs while any canvas is awake", () => {
   Ticker.system.add(system);
   const shader = () => requestFrame(playing.pixi);
   playing.ticker.add(shader);
+  // Real time passes between two canvases in one frame.
+  for (const { ticker } of [still, playing]) ticker.add(() => { now += 2; }, undefined, UPDATE_PRIORITY.UTILITY);
+  still.map.x += 1;
+  refresh(10);
+  expect([still.ticker.started, playing.ticker.started, ticks]).toEqual([true, true, 10]);
   still.frames(SETTLE);
   ticks = 0;
   expect(still.frames(30)).toBe(0);
-  expect(ticks).toBeGreaterThanOrEqual(30);
+  expect(ticks).toBe(30);
   playing.ticker.remove(shader);
   playing.frames(SETTLE);
   expect(refresh(60)).toBe(0);
@@ -173,20 +196,30 @@ test("a paused canvas stays stopped through changes and draws them when resumed"
     map.x += 1;
     requestFrame(pixi);
     expect(refresh(10)).toBe(0);
+    expect(jest.getTimerCount()).toBe(0);
     setPaused(pixi, false);
     expect(frames(1)).toBe(1);
   }
+  frames(SETTLE);
+  setPaused(pixi, false);
+  expect(queued.size).toBe(0);
 });
 
 test("a destroyed canvas is left alone", () => {
-  const { app, map, pixi, frames } = setup();
+  const { app, stage, map, pixi, frames } = setup();
   frames(SETTLE);
+  // The order in which Pixi destroys an application.
   Object.assign(app, { ticker: null });
+  stage.destroy();
+  expect(jest.getTimerCount()).toBe(0);
   map.x = 4;
   requestFrame(pixi);
+  setPaused(pixi, true);
+  setPaused(pixi, false);
+  let heard = 0;
+  Object.defineProperty(page, "hidden", { get: () => { heard++; return false; } });
   page.dispatchEvent(new Event("visibilitychange"));
-  wait(SAFETY_DRAW_MS);
-  expect(queued.size).toBe(0);
+  expect([queued.size, heard]).toEqual([0, 0]);
 });
 
 test("a listener that animates the stage or a shader draws every frame", () => {
