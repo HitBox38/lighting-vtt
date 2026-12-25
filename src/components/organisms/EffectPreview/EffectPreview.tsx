@@ -13,7 +13,7 @@ import {
 import { drawEffectFallback } from "@/lib/effects/fallback";
 import { watchDeviceLoss } from "@/lib/effects/deviceLoss";
 import { queuePreviewBoot } from "@/lib/effects/previewBootQueue";
-import { renderOnChange, requestFrame } from "@/lib/renderOnChange";
+import { renderOnChange, requestFrame, setPaused } from "@/lib/renderOnChange";
 import {
   backendLanguage,
   createEffectShader,
@@ -271,6 +271,8 @@ interface Stage {
    */
   disposed: boolean;
   deviceLost: boolean;
+  /** Pauses the preview while it is off-screen or in a hidden tab, and resumes it otherwise. */
+  updateActivity: () => void;
 }
 
 function drawBackdrop(
@@ -461,9 +463,7 @@ export function EffectPreview({
     const updateActivity = () => {
       const stage = stageRef.current;
       if (!stage || stage.disposed || stage.deviceLost) return;
-      if (visible && document.visibilityState !== "hidden")
-        stage.app.ticker.start();
-      else stage.app.ticker.stop();
+      setPaused(stage.app, !visible || document.visibilityState === "hidden");
     };
     const visibilityObserver = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -534,6 +534,7 @@ export function EffectPreview({
         startedAt: performance.now(),
         disposed: false,
         deviceLost: false,
+        updateActivity,
       };
       resizeObserver.observe(host);
       updateActivity();
@@ -596,7 +597,7 @@ export function EffectPreview({
       onLost: (detail) => {
         if (stage.disposed) return;
         stage.deviceLost = true;
-        stage.app.ticker.stop();
+        setPaused(stage.app, true);
         dropMesh(stage);
         releasePreviewPrograms(stage);
         const result = deviceLostResult(stage.backend, detail);
@@ -611,7 +612,7 @@ export function EffectPreview({
       onRestored: () => {
         if (stage.disposed) return;
         stage.deviceLost = false;
-        stage.app.ticker.start();
+        stage.updateActivity();
         setStageReady((n) => n + 1);
       },
     });
@@ -771,6 +772,8 @@ export function EffectPreview({
     if (stage.mesh && definition) {
       stage.mesh.blendMode = definition.blend;
     }
+    // The tick redraws the fallback for its new status; nothing on the stage has changed yet.
+    requestFrame(stage.app);
   }, [compiled, definition, params, isScript]);
 
   // ---------------------------------------------------------------------------

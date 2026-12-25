@@ -196,6 +196,7 @@ export const sceneDocValidator = v.object({
   creatorId: v.string(),
   name: v.string(),
   mapUrl: v.string(),
+  thumbnailUrl: v.optional(v.string()),
   lights: v.array(lightValidator),
   mirrors: v.array(mirrorValidator),
   effects: v.optional(v.array(effectInstanceValidator)),
@@ -254,6 +255,8 @@ export default defineSchema({
     creatorId: v.string(),
     name: v.string(),
     mapUrl: v.string(),
+    /** Small picture of the map for library cards. Missing on older scenes until their creator opens them. */
+    thumbnailUrl: v.optional(v.string()),
     lights: v.array(lightValidator),
     mirrors: v.array(mirrorValidator),
     effects: v.optional(v.array(effectInstanceValidator)),
