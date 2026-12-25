@@ -760,9 +760,10 @@ export function EffectEditor({
     }, (error) => {
       if (measurableSave()) posthog.capture(ANALYTICS_EVENTS.EffectSaveFailed, { ...saveContext, error_category: errorCategory(error) });
       toast.error(describeMutationError(error, "Could not save the effect"));
+    }).finally(() => {
+      savingRef.current = false;
+      setSaving(false);
     });
-    savingRef.current = false;
-    setSaving(false);
   };
 
   const handleBack = () =>
