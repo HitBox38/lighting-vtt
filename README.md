@@ -99,8 +99,8 @@ compatible TypeScript 6 API. `@typescript/native` supplies TypeScript 7 without
 an executable name collision. Vite 8 uses Rolldown, with the Babel React Compiler
 preset enabled for production builds as well as development.
 
-Checks: `bun run lint`, `bun run test:workshop`, `bun run build`, and
-`bunx --no-install tsc --noEmit -p convex/tsconfig.json`.
+Checks: `bun run check` runs the type checks (app and Convex), lint, tests, and
+a throwaway production bundle in parallel, and prints output only for failures.
 
 Workpool upgrade: 0.5 changes the queue format, so a deployment that has run it
 cannot go back to 0.4. When upgrading a deployment from a version before 0.4.15,

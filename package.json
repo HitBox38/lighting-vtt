@@ -4,6 +4,7 @@
   "version": "2.3.0",
   "type": "module",
   "scripts": {
+    "check": "bun scripts/check.ts",
     "dev:frontend": "vite",
     "dev:backend": "bunx convex dev",
     "dev": "bun dev:backend && bun dev:frontend",
