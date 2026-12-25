@@ -22,9 +22,9 @@ export function PlayerIdentity({ playerName, characterName, isVerified }: Player
           </Badge>
         ) : null}
       </div>
-      <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
         <Crown className="size-3 shrink-0 text-amber-500/80" aria-hidden="true" />
-        <span className="font-medium">{characterName}</span>
+        <span className="truncate font-medium">{characterName}</span>
       </p>
     </div>
   );
