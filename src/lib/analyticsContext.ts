@@ -29,6 +29,11 @@ export function analyticsNavigationKey(url: URL): string {
   return [url.pathname, ...["id", "playerId", "isGM", "effect", "version"].map(key => url.searchParams.get(key) ?? "")].join("|");
 }
 
+export function appRelease(): string {
+  // Tests run without a page, or with a stand-in that has no querySelector.
+  return globalThis.document?.querySelector?.<HTMLMetaElement>('meta[name="app-release"]')?.content ?? "local";
+}
+
 let sceneContext: AnalyticsProperties = {};
 export function setAnalyticsScene(context: AnalyticsProperties) { sceneContext = context; }
 export function getAnalyticsContext(): AnalyticsProperties {
@@ -37,7 +42,7 @@ export function getAnalyticsContext(): AnalyticsProperties {
   return {
     analytics_schema_version: 2,
     environment: analyticsEnvironment(url.host, import.meta.env?.VITE_APP_ENV),
-    release: import.meta.env?.VITE_APP_RELEASE ?? "local",
+    release: appRelease(),
     page_type: analyticsPage(url),
     ...(url.pathname === "/scene" && sceneContext.scene_id === url.searchParams.get("id") ? sceneContext : {}),
   };
