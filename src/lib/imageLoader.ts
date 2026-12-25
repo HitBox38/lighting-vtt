@@ -32,7 +32,8 @@ export const imageLoader: typeof loadTextures = {
     if (longest <= 2048) return texture;
     // Pixi's own spare context: a new one could push the scene's context out.
     const gl = getTestContext();
-    const isPhone = Math.min(screen.width, screen.height) < 600;
+    // Display scaling can make a laptop's screen this small too, but it has a mouse.
+    const isPhone = Math.min(screen.width, screen.height) < 600 && matchMedia("(pointer: coarse)").matches;
     const scale = Math.min(gl?.getParameter(gl.MAX_TEXTURE_SIZE), isPhone ? PHONE_LIMIT : Infinity) / longest;
     if (!(scale < 1)) return texture;
 
