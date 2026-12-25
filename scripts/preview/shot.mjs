@@ -52,7 +52,7 @@ export async function withPages(specs, visit, { url } = {}) {
           return text && !/^\s*Loading (page|scene)/m.test(text);
         }, undefined, { timeout: LOAD_TIMEOUT_MS });
         if (await page.locator("#not-found-main").count() > 0) errors.add(`No page at ${job.route}`);
-        if (job.route.startsWith("/scene")) await page.locator("canvas").first().waitFor({ timeout: LOAD_TIMEOUT_MS });
+        else if (job.route.startsWith("/scene")) await page.locator("canvas").first().waitFor({ timeout: LOAD_TIMEOUT_MS });
         // Maps, fonts and shaders appear shortly after the page itself.
         await page.waitForTimeout(1500);
         await visit(page, job);
