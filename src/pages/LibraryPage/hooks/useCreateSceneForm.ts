@@ -55,7 +55,7 @@ export function useCreateSceneForm(userId: string | undefined) {
   const createScene = useMutation(api.scenes.create);
 
   // ---- UploadThing hook -----------------------------------------------------
-  const { startUpload, isUploading, discardThumbnail, readyThumbnail, keepThumbnail } = useMapUpload({
+  const { startUpload, isUploading, discardThumbnail, attachThumbnail } = useMapUpload({
     onClientUploadComplete: (res) => {
       const file = res?.[0];
       if (file?.ufsUrl && file?.key) {
@@ -129,15 +129,14 @@ export function useCreateSceneForm(userId: string | undefined) {
         creatorId: userId,
         name: data.name.trim(),
         mapUrl: data.imageUrl,
-        thumbnailUrl: await readyThumbnail(),
       });
+      attachThumbnail(newId);
 
       if (measurable()) posthog.capture(ANALYTICS_EVENTS.SceneCreated, { has_map_upload: Boolean(data.imageUrl), scene_id: newId, role: "gm", attempt_id });
       setSceneEntrySource("create");
       setIsDialogOpen(false);
       reset();
       setUploadedFile(null);
-      keepThumbnail();
       navigate(`/scene?id=${encodeURIComponent(newId)}`);
     } catch (error) {
       if (measurable()) posthog.capture(ANALYTICS_EVENTS.CreateSceneMutationFailed, {

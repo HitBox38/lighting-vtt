@@ -33,9 +33,6 @@ test("only the creator can add a missing thumbnail, once, without touching the s
   expect((await dm.query(api.scenes.getByCreatorId, { creatorId: "dm" }))[0].thumbnailUrl).toBe("small");
   expect((await dm.query(api.scenes.getSummariesByCreatorId, { creatorId: "dm" }))[0].thumbnailUrl).toBe("small");
   expect(await player.query(api.scenes.getById, { id })).not.toHaveProperty("thumbnailUrl");
-
-  const created = await dm.mutation(api.scenes.create, { creatorId: "dm", name: "New", mapUrl: "map", thumbnailUrl: "small" });
-  expect(await dm.query(api.scenes.getById, { id: created })).toMatchObject({ thumbnailUrl: "small" });
 });
 
 test("a card shows the thumbnail, then the map if the thumbnail is gone, and never loops", () => {

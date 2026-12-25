@@ -39,7 +39,7 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
   const [created, setCreated] = useState<Id<"scenes"> | null>(null);
   const { userId } = useAuth();
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const { startUpload, discardThumbnail, readyThumbnail } = useMapUpload();
+  const { startUpload, discardThumbnail, attachThumbnail } = useMapUpload();
   const remove = useDeleteUploadedFile();
   const create = useMutation(api.scenes.create);
   const update = useMutation(api.scenes.update);
@@ -73,9 +73,8 @@ export default function SaveDialog({ draft, onClose }: { draft: SceneDraft | nul
         const uploaded = (await startUpload(file))?.[0];
         if (!uploaded?.ufsUrl || !uploaded.key) throw new Error("Upload failed");
         key = uploaded.key;
-        id = await create({
-          creatorId: userId, name: name.trim(), mapUrl: uploaded.ufsUrl, thumbnailUrl: await readyThumbnail(2000),
-        });
+        id = await create({ creatorId: userId, name: name.trim(), mapUrl: uploaded.ufsUrl });
+        attachThumbnail(id);
         setCreated(id);
         forgetDraft();
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.SceneCreated, {

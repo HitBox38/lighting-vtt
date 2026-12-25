@@ -6,6 +6,9 @@ import {
 
 import type { UploadRouter } from "../../convex/http";
 import { useAuth } from "@clerk/react";
+import { useMutation } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { createElement, useRef, useState, type ComponentProps } from "react";
 import { usePostHog } from "@posthog/react";
 import { ANALYTICS_EVENTS, errorCategory } from "@/lib/analytics";
@@ -88,7 +91,7 @@ export async function uploadThumbnail(
   try {
     const file = await createThumbnail(source);
     if (!file) return undefined;
-    const [uploaded] = await helpers.uploadFiles("imageUploader", {
+    const [uploaded] = await helpers.uploadFiles("thumbnailUploader", {
       files: [file], headers: authenticatedUploadHeaders(getToken),
     });
     return { url: uploaded.ufsUrl, key: uploaded.key };
@@ -97,10 +100,23 @@ export async function uploadThumbnail(
   }
 }
 
-/** Uploads the map of a new scene together with a thumbnail, which never delays or fails the map. */
+/** Gives a scene its thumbnail once that has arrived. Never rejects; a thumbnail the scene cannot use is deleted. */
+export function useStoreThumbnail() {
+  const deleteFile = useDeleteUploadedFile();
+  const setThumbnail = useMutation(api.scenes.setThumbnail);
+  return async (id: Id<"scenes">, pending: Promise<UploadedThumbnail | undefined>) => {
+    const file = await pending;
+    if (!file) return;
+    const stored = await setThumbnail({ id, thumbnailUrl: file.url }).catch(() => false);
+    if (!stored) await deleteFile(file.key).catch(() => {});
+  };
+}
+
+/** Uploads the map of a new scene together with a thumbnail, which never delays or fails the map or the scene. */
 export function useMapUpload(options?: Pick<NonNullable<Parameters<typeof useUploadThing>[1]>, "onClientUploadComplete" | "onUploadError">) {
   const { getToken } = useAuth();
   const deleteFile = useDeleteUploadedFile();
+  const storeThumbnail = useStoreThumbnail();
   const map = useRef<File | null>(null);
   const pending = useRef<Promise<UploadedThumbnail | undefined> | null>(null);
 
@@ -111,7 +127,7 @@ export function useMapUpload(options?: Pick<NonNullable<Parameters<typeof useUpl
   };
   const { startUpload, isUploading } = useUploadThing("imageUploader", {
     ...options,
-    // The map has passed the upload limit and quota by now, so its thumbnail cannot take its place.
+    // Only for a map that the server accepted.
     onUploadBegin: () => { if (map.current) pending.current = uploadThumbnail(map.current, getToken); },
     onUploadError: (error) => { discardThumbnail(); return options?.onUploadError?.(error); },
   }, "map");
@@ -124,17 +140,11 @@ export function useMapUpload(options?: Pick<NonNullable<Parameters<typeof useUpl
       return startUpload([file]);
     },
     discardThumbnail,
-    /** The thumbnail's address if it is ready in time. A late one is deleted: opening the scene makes a new one. */
-    readyThumbnail: async (maxWaitMs = 0) => {
-      const file = await Promise.race([
-        pending.current,
-        new Promise<undefined>((resolve) => { setTimeout(resolve, maxWaitMs); }),
-      ]);
-      if (!file) discardThumbnail();
-      return file?.url;
+    /** Hands the thumbnail to the created scene without waiting for it. */
+    attachThumbnail: (id: Id<"scenes">) => {
+      if (pending.current) void storeThumbnail(id, pending.current);
+      pending.current = null;
     },
-    /** The scene owns the thumbnail now. */
-    keepThumbnail: () => { pending.current = null; },
   };
 }
 

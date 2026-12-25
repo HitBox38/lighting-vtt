@@ -14,6 +14,7 @@ let redirect = "";
 let stored: string | null = null;
 const uploaded: File[] = [];
 const writes: string[] = [];
+const thumbnailScenes: string[] = [];
 const resumed: Array<SceneDraft | undefined> = [];
 const file = new File(["map bytes"], "Crypt.webp", { type: "image/webp" });
 const draft: SceneDraft = {
@@ -53,20 +54,17 @@ mock.module("../../src/utils/uploadthing", () => ({
       uploaded.push(file);
       return [{ key: "map", ufsUrl: "https://test.invalid/map.webp" }];
     },
-    readyThumbnail: async () => "https://test.invalid/thumbnail.webp",
+    attachThumbnail: (id: string) => { thumbnailScenes.push(id); },
     discardThumbnail: () => assert.fail("A saved scene keeps its thumbnail"),
   }),
   useDeleteUploadedFile: () => async () => assert.fail("A saved map must survive a failed lighting update"),
 }));
 mock.module("convex/react", () => ({
   useConvexAuth: () => ({ isAuthenticated: signedIn, isLoading: false }),
-  useMutation: (mutation: FunctionReference<"mutation">) => async (args: { id: string; lights: unknown; thumbnailUrl?: string }) => {
+  useMutation: (mutation: FunctionReference<"mutation">) => async (args: { id: string; lights: unknown }) => {
     const name = getFunctionName(mutation);
     writes.push(name);
-    if (name === "scenes:create") {
-      assert.equal(args.thumbnailUrl, "https://test.invalid/thumbnail.webp");
-      return "created";
-    }
+    if (name === "scenes:create") return "created";
     assert.equal(args.id, "created");
     assert.deepEqual(args.lights, draft.lights);
     if (scenario === "double submit and lighting retry" && writes.length === 2) throw new Error("Retry lighting");
@@ -131,6 +129,7 @@ if (scenario === "double submit and lighting retry") {
   await act(async () => { await submit()(event); });
   assert.deepEqual(writes, ["scenes:create", "scenes:update", "scenes:update"]);
   assert.equal(uploaded.length, 1);
+  assert.deepEqual(thumbnailScenes, ["created"]);
   assert.equal(path(), "/scene?id=created");
 } else if (scenario === "reload and reselect") {
   const select = (picked?: File) => act(async () => {

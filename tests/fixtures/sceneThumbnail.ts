@@ -1,6 +1,7 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import type { Texture } from "pixi.js";
+import type { Id } from "../../convex/_generated/dataModel";
 import { createTestContainer } from "./reactDom";
 
 // Separate process: the real upload hooks run against a fake UploadThing client and file server.
@@ -69,26 +70,32 @@ const pick = async () => {
   return { result, thumbnail: thumbnails.at(-1)! };
 };
 
-// Ready in time: the scene gets it, and closing the form later leaves it alone.
-const ready = await pick();
-ready.thumbnail.land();
-await settle();
-assert.equal(await form.readyThumbnail(), "https://files.invalid/thumbnail-1");
-form.keepThumbnail();
+// The scene gets its thumbnail, also when that arrives after the scene was created. Closing the form later leaves it alone.
+const attached = await pick();
+form.attachThumbnail("new-scene" as Id<"scenes">);
 form.discardThumbnail();
+assert.deepEqual(saved, []);
+attached.thumbnail.land();
 await settle();
+assert.deepEqual(saved.splice(0), ["new-scene https://files.invalid/thumbnail-1"]);
 assert.deepEqual(deleted, []);
 
-// A failed thumbnail leaves the map upload as it was.
+// A failed thumbnail leaves the map upload as it was, and the scene without one.
 const failed = await pick();
-failed.thumbnail.fail();
 assert.equal(failed.result?.[0].key, "map");
-assert.equal(await form.readyThumbnail(), undefined);
+form.attachThumbnail("new-scene" as Id<"scenes">);
+failed.thumbnail.fail();
+await settle();
+assert.deepEqual(saved, []);
 
-// Too late for the scene, and a removed map: both files are deleted once they arrive.
-const late = await pick();
-assert.equal(await form.readyThumbnail(), undefined);
-late.thumbnail.land();
+// Opening the new scene was faster: this file is a duplicate. A removed map takes its thumbnail along.
+saveAccepted = false;
+const duplicate = await pick();
+form.attachThumbnail("new-scene" as Id<"scenes">);
+duplicate.thumbnail.land();
+await settle();
+saveAccepted = true;
+saved.length = 0;
 const canceled = await pick();
 form.discardThumbnail();
 canceled.thumbnail.land();

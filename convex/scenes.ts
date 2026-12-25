@@ -78,7 +78,6 @@ export const create = mutation({
     creatorId: v.string(),
     name: v.string(),
     mapUrl: v.string(),
-    thumbnailUrl: v.optional(v.string()),
   },
   returns: v.id("scenes"),
   handler: async (ctx, args) => {
@@ -86,7 +85,7 @@ export const create = mutation({
     if (args.name.length > MAX_SCENE_NAME_LENGTH) {
       throw new ConvexError(`Scene names must be at most ${MAX_SCENE_NAME_LENGTH} characters.`);
     }
-    if (Math.max(args.mapUrl.length, args.thumbnailUrl?.length ?? 0) > MAX_MAP_URL_LENGTH) {
+    if (args.mapUrl.length > MAX_MAP_URL_LENGTH) {
       throw new ConvexError("The map image address is too long.");
     }
     await limitSceneWrite(ctx, "createScene", args.creatorId);
@@ -94,7 +93,6 @@ export const create = mutation({
       creatorId: args.creatorId,
       name: args.name,
       mapUrl: args.mapUrl,
-      thumbnailUrl: args.thumbnailUrl,
       lights: [],
       mirrors: [],
       effects: [],
