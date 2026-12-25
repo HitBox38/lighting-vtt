@@ -13,6 +13,8 @@ const newPage = () => Object.assign(new EventTarget(), { hidden: false });
 let page = newPage();
 const real = { document: globalThis.document, raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame, autoStart: Ticker.system.autoStart };
 beforeEach(() => {
+  // First, because it also replaces the clock and requestAnimationFrame.
+  jest.useFakeTimers();
   now = 1000;
   Ticker.system.lastTime = now;
   queued = new Map();
@@ -23,7 +25,6 @@ beforeEach(() => {
     requestAnimationFrame: (callback: FrameRequestCallback) => { queued.set(++frameId, callback); return frameId; },
     cancelAnimationFrame: (id: number) => { queued.delete(id); },
   });
-  jest.useFakeTimers();
 });
 afterEach(() => {
   for (const stage of stages.splice(0)) if (!stage.destroyed) stage.destroy();
