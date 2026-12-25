@@ -25,6 +25,7 @@ export function MapImageField({ form, fileInputRef }: MapImageFieldProps) {
         type="file"
         accept="image/*"
         className="hidden"
+        disabled={form.isSubmitting}
         onChange={form.handleFileInputChange}
       />
       {form.pickedFile ? (
