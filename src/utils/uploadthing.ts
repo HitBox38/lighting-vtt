@@ -89,12 +89,13 @@ export async function uploadThumbnail(
   getToken: Parameters<typeof authenticatedUploadHeaders>[0],
 ): Promise<UploadedThumbnail | undefined> {
   try {
-    const file = await createThumbnail(source);
-    if (!file) return undefined;
+    const thumbnail = await createThumbnail(source);
+    if (!thumbnail) return undefined;
     const [uploaded] = await helpers.uploadFiles("thumbnailUploader", {
-      files: [file], headers: authenticatedUploadHeaders(getToken),
+      files: [thumbnail.file], headers: authenticatedUploadHeaders(getToken),
     });
-    return { url: uploaded.ufsUrl, key: uploaded.key };
+    // The map's size, so a scene can place this picture before its map has loaded. Browsers never send the part after "#".
+    return { url: `${uploaded.ufsUrl}#${thumbnail.mapWidth}x${thumbnail.mapHeight}`, key: uploaded.key };
   } catch {
     return undefined;
   }
