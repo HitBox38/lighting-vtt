@@ -300,7 +300,7 @@ export function EffectLayer({ isGM = true, mapTexture, remotePlayerId }: Props) 
       uniforms.uViewport[0] = width;
       uniforms.uViewport[1] = height;
       node.handle.uniforms.update();
-      animating ||= node.animated && isOnScreen(node.mesh, app.screen);
+      if (node.animated && isOnScreen(node.mesh, app.screen)) animating = true;
     }
     if (animating) requestFrame(app);
   });
