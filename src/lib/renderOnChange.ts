@@ -1,7 +1,10 @@
-import { Ticker, UPDATE_PRIORITY, type Application, type Container, type RenderGroup } from "pixi.js";
+import { Ticker, UPDATE_PRIORITY, type Application, type Container, type RenderGroup, type Renderer } from "pixi.js";
 
-/** A sleeping canvas is still drawn this often, in case a change was missed. Also keeps idle textures ahead of Pixi's 60 s garbage collection. */
-export const SAFETY_DRAW_MS = 5000;
+/** How often a sleeping canvas is drawn anyway, so that a change that failed to wake it shows within this time. */
+export const SAFETY_DRAW_MS = 1000;
+
+/** Without a GPU a draw takes about a second of CPU time, so only one safety check in this many draws unconditionally. */
+export const SOFTWARE_SAFETY_CHECKS = 5;
 
 /** Ticker time awake after the last draw, so a run of small changes does not keep stopping and starting the loop. */
 export const AWAKE_MS = 500;
@@ -14,6 +17,14 @@ interface Loop {
 const loops = new WeakMap<Application, Loop>();
 const requested = new WeakSet<Application>();
 const wakers = new WeakMap<RenderGroup, () => void>();
+let canvasCount = 0;
+
+/** True when the browser draws on the CPU: Chrome, Windows and Mesa name their software renderers like this. */
+function usesSoftwareGraphics(renderer: Renderer): boolean {
+  if (!("gl" in renderer)) return false;
+  const info = renderer.gl.getExtension("WEBGL_debug_renderer_info");
+  return info !== null && /swiftshader|basic render|llvmpipe|softpipe/i.test(String(renderer.gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+}
 
 /** True when Pixi has recorded a change below `group` that the last render did not draw. */
 export function hasPendingChanges(group: RenderGroup | null | undefined): boolean {
@@ -76,6 +87,8 @@ export function renderOnChange(app: Application): void {
 
   let paused = false;
   let idleMs = 0;
+  let safetyChecks = 0;
+  let software: boolean | undefined;
   let safetyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const wake = () => {
@@ -89,7 +102,8 @@ export function renderOnChange(app: Application): void {
     if (paused || !app.ticker || app.ticker.started) return;
     safetyTimer = setTimeout(safetyDraw, SAFETY_DRAW_MS);
     if (document.hidden) return;
-    requested.add(app);
+    software ??= usesSoftwareGraphics(app.renderer);
+    if (!software || ++safetyChecks % SOFTWARE_SAFETY_CHECKS === 0) requested.add(app);
     app.ticker.update();
   };
   loops.set(app, {
@@ -114,10 +128,15 @@ export function renderOnChange(app: Application): void {
   app.stage.once("destroyed", () => {
     clearTimeout(safetyTimer);
     destroyed.abort();
+    if (--canvasCount > 0) return;
+    Ticker.system.autoStart = true;
+    Ticker.system.start();
   });
 
   // Every Pixi canvas shares the system ticker, which has its own animation loop. Run it from the
-  // loops that are awake instead, so it sleeps exactly when all of them do.
+  // loops that are awake instead, so it sleeps exactly when all of them do. The last canvas to go
+  // gives it back its own loop.
+  canvasCount++;
   Ticker.system.autoStart = false;
   Ticker.system.stop();
   app.ticker.add(
@@ -134,11 +153,15 @@ export function renderOnChange(app: Application): void {
   app.ticker.add(
     (ticker) => {
       const { renderGroup } = app.stage;
-      if (requested.delete(app) || !renderGroup || hasPendingChanges(renderGroup)) {
+      const changed = !renderGroup || hasPendingChanges(renderGroup);
+      if (requested.delete(app) || changed) {
         idleMs = 0;
+        // Only does something when a safety check found a change that failed to wake the loop.
+        if (changed) wake();
         app.render();
         return;
       }
+      if (!ticker.started) return;
       idleMs += ticker.deltaMS;
       if (idleMs < AWAKE_MS) return;
       watchChanges(renderGroup, wake);

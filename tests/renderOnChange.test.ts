@@ -1,13 +1,14 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { Container, Graphics, Ticker, UPDATE_PRIORITY, updateRenderGroupTransforms, type Application, type RenderGroup } from "pixi.js";
-import { AWAKE_MS, renderOnChange, requestFrame, SAFETY_DRAW_MS, setPaused } from "../src/lib/renderOnChange";
+import { AWAKE_MS, renderOnChange, requestFrame, SAFETY_DRAW_MS, setPaused, SOFTWARE_SAFETY_CHECKS } from "../src/lib/renderOnChange";
 
 let now = 0;
 let clock: ReturnType<typeof spyOn<typeof performance, "now">>;
 /** Animation frames the page has asked for, as the browser would hold them. */
 let queued = new Map<number, FrameRequestCallback>();
 let frameId = 0;
+const stages: Container[] = [];
 const newPage = () => Object.assign(new EventTarget(), { hidden: false });
 let page = newPage();
 const real = { document: globalThis.document, raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame, autoStart: Ticker.system.autoStart };
@@ -25,6 +26,7 @@ beforeEach(() => {
   jest.useFakeTimers();
 });
 afterEach(() => {
+  for (const stage of stages.splice(0)) if (!stage.destroyed) stage.destroy();
   Ticker.system.stop();
   Ticker.system.autoStart = real.autoStart;
   jest.useRealTimers();
@@ -62,15 +64,17 @@ function drawn(group: RenderGroup) {
 }
 
 /** Real Pixi stage and ticker; only the GPU draw is replaced with a counter. */
-function setup() {
+function setup(graphicsCard = "ANGLE (NVIDIA GeForce RTX 2080 Ti)") {
   const stage = new Container();
+  stages.push(stage);
   const map = new Container();
   const token = new Graphics().rect(0, 0, 10, 10).fill(0xffffff);
   stage.addChild(map);
   map.addChild(token);
   const ticker = new Ticker();
+  const gl = { getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 1 }), getParameter: () => graphicsCard };
   const app = {
-    stage, ticker, renderer: new EventEmitter(), canvas: new EventTarget(), draws: 0,
+    stage, ticker, renderer: Object.assign(new EventEmitter(), { gl }), canvas: new EventTarget(), draws: 0,
     render() {
       this.draws++;
       stage.enableRenderGroup();
@@ -150,6 +154,59 @@ test("a sleeping canvas is drawn now and then as a safety net, but not in a hidd
   page.hidden = true;
   for (let i = 0; i < 3; i++) wait(SAFETY_DRAW_MS);
   expect(app.draws - before).toBe(3);
+});
+
+/** Undoes the interception of Pixi's change reports, as a Pixi upgrade might. */
+function breakWaking(stage: Container) {
+  expect(Reflect.deleteProperty(stage.renderGroup, "onChildUpdate")).toBe(true);
+}
+
+test("a change that fails to wake a sleeping canvas is drawn by the next safety check, which wakes it", () => {
+  const { app, stage, map, frames } = setup();
+  frames(SETTLE);
+  breakWaking(stage);
+  map.x += 1;
+  expect(queued.size).toBe(0);
+  const before = app.draws;
+  wait(SAFETY_DRAW_MS);
+  expect([app.draws - before, queued.size]).toEqual([1, 1]);
+  map.x += 1;
+  expect(frames(1)).toBe(1);
+});
+
+test.each([
+  "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)",
+  "ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)",
+  "llvmpipe (LLVM 15.0.7, 256 bits)",
+])("without a GPU only some safety checks draw, but each one still finds a missed change: %s", (graphicsCard) => {
+  const { app, stage, map, frames } = setup(graphicsCard);
+  frames(SETTLE);
+  const before = app.draws;
+  for (let i = 0; i < SOFTWARE_SAFETY_CHECKS - 1; i++) wait(SAFETY_DRAW_MS);
+  expect([app.draws - before, jest.getTimerCount()]).toEqual([0, 1]);
+  wait(SAFETY_DRAW_MS);
+  expect([app.draws - before, jest.getTimerCount()]).toEqual([1, 1]);
+  breakWaking(stage);
+  map.x += 1;
+  wait(SAFETY_DRAW_MS);
+  expect([app.draws - before, queued.size]).toEqual([2, 1]);
+});
+
+test("Pixi's shared ticker runs by itself again once the last canvas is gone", () => {
+  const first = setup();
+  const second = setup();
+  let ticks = 0;
+  const system = () => { ticks++; };
+  Ticker.system.add(system);
+  for (const { frames } of [first, second]) frames(SETTLE);
+  for (const [{ app, stage }, expected] of [[first, 0], [second, 5]] as const) {
+    Object.assign(app, { ticker: null });
+    stage.destroy();
+    ticks = 0;
+    refresh(5);
+    expect(ticks).toBe(expected);
+  }
+  Ticker.system.remove(system);
 });
 
 test("hiding the tab does not wake a sleeping canvas", () => {
