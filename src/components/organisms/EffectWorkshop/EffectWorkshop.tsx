@@ -79,7 +79,8 @@ function CatalogResults({
           return (
             <button
               type="button"
-              className="workshop-card text-left"
+              className="workshop-card flex flex-col text-left"
+              title={effect.description || undefined}
               key={effect._id}
               onClick={() => onChoose(item)}
             >
@@ -90,18 +91,18 @@ function CatalogResults({
                   width={320}
                   height={180}
                   loading="lazy"
-                  className="aspect-video w-full rounded-md object-cover"
+                  className="mb-2 aspect-video w-full rounded-md object-cover"
                 />
               ) : (
                 <EffectGlyph
                   item={item}
-                  className="h-20 w-full text-amber-500"
+                  className="mb-2 aspect-video w-full text-amber-500"
                 />
               )}
-              <span className="block truncate text-sm font-medium">
+              <span className="w-full truncate text-sm font-medium">
                 {effect.name}
               </span>
-              <span className="mt-1 block line-clamp-2 text-xs text-muted-foreground">
+              <span className="mt-1 line-clamp-2 w-full wrap-anywhere text-xs text-muted-foreground">
                 {effect.description}
               </span>
             </button>
@@ -144,7 +145,8 @@ function SceneObjects({ search }: { search: string }) {
       ...lights.map((item, i) => ({
         ...item,
         ref: { kind: "light", id: item.id } as SceneSelection,
-        name: `${LIGHT_NAMES[item.type]} ${i + 1}`,
+        // Numbered per type, so a lone spotlight is never "Spotlight 2".
+        name: `${LIGHT_NAMES[item.type]} ${lights.slice(0, i + 1).filter((light) => light.type === item.type).length}`,
         typeLabel: "Built-in light",
       })),
       ...mirrors.map((item, i) => ({
@@ -257,6 +259,7 @@ export function EffectWorkshop() {
             key={t}
             variant={tab === t ? "secondary" : "ghost"}
             aria-pressed={tab === t}
+            className={tab === t ? "bg-foreground/10 hover:bg-foreground/15" : undefined}
             onClick={() => setTab(t)}
           >
             {t === "add" ? "Add" : "In scene"}
@@ -314,7 +317,7 @@ export function EffectWorkshop() {
               </>
             ) : null}
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-9"
                 aria-label="Search workshop"
@@ -336,7 +339,7 @@ export function EffectWorkshop() {
                       key={f}
                       variant={f === filter ? "secondary" : "ghost"}
                       aria-pressed={filter === f}
-                      className="text-xs capitalize"
+                      className={`text-xs capitalize ${f === filter ? "bg-foreground/10 hover:bg-foreground/15" : ""}`}
                       onClick={() => setFilter(f)}
                     >
                       {f}
