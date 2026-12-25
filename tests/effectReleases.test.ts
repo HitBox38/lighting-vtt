@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import schema from "../convex/schema";
+import { componentRoot } from "./helpers/componentRoot";
 import { api, internal } from "../convex/_generated/api";
 import { EFFECT_STARTERS } from "../shared/effectStarters";
 import { assertSceneEffectInstances } from "../convex/lib/effectInstances";
@@ -19,7 +20,7 @@ beforeEach(() => { process.env.EFFECT_VERSION_RELEASES_ENABLED = "true"; now = 1
 afterEach(() => { clock.mockRestore(); delete process.env.EFFECT_VERSION_RELEASES_ENABLED; delete process.env.EFFECT_ADMIN_USER_IDS; });
 async function setup() {
   const t = convexTest(schema, modules);
-  const root = join(import.meta.dir, "../node_modules/@convex-dev/rate-limiter/src/component");
+  const root = componentRoot("rate-limiter");
   const componentModules = Object.fromEntries([...new Bun.Glob("**/*.ts").scanSync(root)].filter(p => !p.endsWith(".d.ts")).map(p => ["./component/" + p, () => import(pathToFileURL(join(root, p)).href)]));
   t.registerComponent("rateLimiter", (await import(pathToFileURL(join(root, "schema.ts")).href)).default, componentModules);
   const author = t.withIdentity({ subject: "author", name: "Author" });
