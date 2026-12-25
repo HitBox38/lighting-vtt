@@ -30,7 +30,7 @@ export function CreateTokenDialog({ form }: CreateTokenDialogProps) {
       }}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
-          <Plus className="mr-2 size-4" />
+          <Plus className="size-4" />
           New Token
         </Button>
       </DialogTrigger>
