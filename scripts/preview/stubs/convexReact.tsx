@@ -39,6 +39,7 @@ const version = (effectId: unknown, number: unknown) => {
 
 const queries: Record<string, (args: Args) => unknown> = {
   "scenes:getById": () => ({ ...scene, isCreator: true }),
+  "scenes:getPresets": () => scene.presets,
   "scenes:getByCreatorId": () => [scene],
   "scenes:getSummariesByCreatorId": () => {
     const { _id, _creationTime, name, mapUrl, updatedAt, lights, presets } = scene;
