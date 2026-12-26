@@ -24,6 +24,7 @@ import { useCanvasAnalytics } from "./hooks/useCanvasAnalytics";
 import { useOverlayMenus } from "@/components/templates/GameCanvas/hooks/useOverlayMenus";
 import { usePendingEffectPlacement } from "@/components/templates/GameCanvas/hooks/usePendingEffectPlacement";
 import { useRemoteTokenMove } from "@/components/templates/GameCanvas/hooks/useRemoteTokenMove";
+import { useThumbnailBackfill } from "@/components/templates/GameCanvas/hooks/useThumbnailBackfill";
 import { useViewportSize } from "@/components/templates/GameCanvas/hooks/useViewportSize";
 import type { GameCanvasProps } from "@/components/templates/GameCanvas/types";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -42,6 +43,7 @@ export function GameCanvas({
   isGM = true,
   remotePlayerId,
   sceneId,
+  needsThumbnail = false,
 }: GameCanvasProps) {
   const workshopOpen = useWorkshopStore((s) => s.open);
   const placingEffect = useWorkshopStore((s) => s.pending !== null);
@@ -80,6 +82,7 @@ export function GameCanvas({
     return () => observer.disconnect();
   }, []);
   const { mapTexture, mapFailed } = useMapTexture(mapUrl);
+  useThumbnailBackfill(needsThumbnail && sceneId ? sceneId : null, mapTexture);
   const [rendererReady, setRendererReady] = useState(false);
   useCanvasAnalytics(sceneId, rendererReady, mapTexture !== null, mapFailed);
   const menus = useOverlayMenus();

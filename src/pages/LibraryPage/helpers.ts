@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, SyntheticEvent } from "react";
 import type { NavigateFunction } from "react-router-dom";
 
 import { setSceneEntrySource } from "@/lib/analytics";
@@ -7,6 +7,16 @@ import type { Filters, SortOption } from "./types";
 export function openLibraryScene(navigate: NavigateFunction, sceneId: string) {
   setSceneEntrySource("library");
   navigate(`/scene?id=${encodeURIComponent(sceneId)}`);
+}
+
+/** A card's picture: the small thumbnail, or the map itself when there is none or it no longer loads. */
+export function scenePicture({ mapUrl, thumbnailUrl }: { mapUrl: string; thumbnailUrl?: string }) {
+  return {
+    src: thumbnailUrl ?? mapUrl,
+    onError: ({ currentTarget }: SyntheticEvent<HTMLImageElement>) => {
+      if (currentTarget.getAttribute("src") !== mapUrl) currentTarget.src = mapUrl;
+    },
+  };
 }
 
 export function countLabel(count: number, singular: string) {

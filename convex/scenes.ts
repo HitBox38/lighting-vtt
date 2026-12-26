@@ -12,7 +12,7 @@ import {
   tokenInstanceValidator,
 } from "./schema";
 import { creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
-import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
+import { assertCreatorMatchesIdentity, getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGTH, MAX_SCENE_NAME_LENGTH } from "./lib/spamProtection";
 import { findTokenMoves, keepUnseenMoves, nextUpdatedAt, onlyPositionsDiffer, saveTokenMoves, splitTokenMoves } from "./lib/tokenMoves";
@@ -22,7 +22,7 @@ import { findTokenMoves, keepUnseenMoves, nextUpdatedAt, onlyPositionsDiffer, sa
 // ---------------------------------------------------------------------------
 
 const sceneSummaryValidator = v.object({
-  ...sceneDocValidator.pick("_id", "_creationTime", "name", "mapUrl", "updatedAt").fields,
+  ...sceneDocValidator.pick("_id", "_creationTime", "name", "mapUrl", "thumbnailUrl", "updatedAt").fields,
   lightCount: v.number(),
   presetCount: v.number(),
 });
@@ -50,8 +50,8 @@ export const getSummariesByCreatorId = query({
       .query("scenes")
       .withIndex("by_creatorId", (q) => q.eq("creatorId", args.creatorId))
       .collect();
-    return scenes.map(({ _id, _creationTime, name, mapUrl, updatedAt, lights, presets }) => ({
-      _id, _creationTime, name, mapUrl, updatedAt, lightCount: lights.length, presetCount: presets.length,
+    return scenes.map(({ _id, _creationTime, name, mapUrl, thumbnailUrl, updatedAt, lights, presets }) => ({
+      _id, _creationTime, name, mapUrl, thumbnailUrl, updatedAt, lightCount: lights.length, presetCount: presets.length,
     }));
   },
 });
@@ -109,6 +109,32 @@ export const create = mutation({
       tokens: [],
       updatedAt: Date.now(),
     });
+  },
+});
+
+/**
+ * Store the library picture of a scene that has none. Returns false when it already has one,
+ * so the caller can delete its duplicate. `updatedAt` stays: the scene itself did not change.
+ */
+export const setThumbnail = mutation({
+  args: { id: v.id("scenes"), thumbnailUrl: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const userId = await getCurrentUserId(ctx);
+    const scene = await ctx.db.get(args.id);
+    if (!scene) {
+      throw new Error("Scene not found");
+    }
+    if (scene.creatorId !== userId) {
+      throw new Error("Unauthorized: only the scene creator can update this scene");
+    }
+    if (args.thumbnailUrl.length > MAX_MAP_URL_LENGTH) {
+      throw new ConvexError("The map image address is too long.");
+    }
+    if (scene.thumbnailUrl) return false;
+    await limitSceneActivity(ctx, "sceneEdit", userId);
+    await ctx.db.patch(args.id, { thumbnailUrl: args.thumbnailUrl });
+    return true;
   },
 });
 

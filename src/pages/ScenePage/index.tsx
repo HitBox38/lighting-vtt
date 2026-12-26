@@ -50,6 +50,7 @@ export function ScenePage() {
         key={`${sceneId}:${effectiveIsGM && isSceneCreator}:${isRemotePlayer}`}
         mapUrl={scene.mapUrl}
         isGM={effectiveIsGM && isSceneCreator}
+        needsThumbnail={effectiveIsGM && scene.isCreator && !scene.thumbnailUrl}
         sceneId={sceneId}
         remotePlayerId={remotePlayerId}
       />
