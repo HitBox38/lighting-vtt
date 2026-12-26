@@ -12,9 +12,14 @@ export interface SyncState {
   activePresetId: string | null;
 }
 
+/** Every scene tab in the browser shares one channel, so each state says which scene it shows. */
+export interface SceneSyncState extends SyncState {
+  sceneId: string | null;
+}
+
 export interface SyncMessage {
   type: "state-update" | "request-state" | "state-response";
-  state?: SyncState;
+  state?: SceneSyncState;
 }
 
 let channel: BroadcastChannel | null = null;
@@ -29,7 +34,7 @@ function getChannel(): BroadcastChannel {
 /**
  * Broadcast state changes to other windows (GM only)
  */
-export function broadcastState(state: SyncState): void {
+export function broadcastState(state: SceneSyncState): void {
   const message: SyncMessage = {
     type: "state-update",
     state,
@@ -40,7 +45,7 @@ export function broadcastState(state: SyncState): void {
 /**
  * Subscribe to state updates from GM window (player windows only)
  */
-export function subscribeToStateUpdates(callback: (state: SyncState) => void): () => void {
+export function subscribeToStateUpdates(callback: (state: SceneSyncState) => void): () => void {
   const ch = getChannel();
 
   const handleMessage = (event: MessageEvent<SyncMessage>) => {
@@ -71,7 +76,7 @@ export function requestState(): void {
 /**
  * Subscribe to state requests and respond with current state (GM only)
  */
-export function subscribeToStateRequests(getCurrentState: () => SyncState): () => void {
+export function subscribeToStateRequests(getCurrentState: () => SceneSyncState): () => void {
   const ch = getChannel();
 
   const handleMessage = (event: MessageEvent<SyncMessage>) => {

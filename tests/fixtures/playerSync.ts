@@ -15,6 +15,7 @@ console.warn = () => {};
 const { useLightStore } = await import("../../src/stores/lightStore/lightStore");
 const { useTokenStore } = await import("../../src/stores/tokenStore/tokenStore");
 console.warn = warn;
+useLightStore.setState({ sceneId: "s" });
 
 const light = (id: string) => ({ id, type: "radial" as const, x: 1, y: 2, radius: 300, color: "#ffffff", intensity: 1, locked: false, hidden: false });
 const mirror = (id: string) => ({ id, x1: 0, y1: 0, x2: 9, y2: 9, locked: false, fixedWidth: false, hidden: false });
@@ -36,7 +37,7 @@ const read = () => {
 };
 /** Every message is a structured clone, like over a real BroadcastChannel. */
 const sync = (state: SyncState = gm) => {
-  receive({ data: structuredClone({ type: "state-update", state }) });
+  receive({ data: structuredClone({ type: "state-update", state: { ...state, sceneId: "s" } }) });
   const now = read();
   assert.deepEqual({ ...now, activePresetId: null }, state, "the stores show exactly what was sent");
   return now;
@@ -89,6 +90,14 @@ gm.lights = [light("z")];
 gm.mirrors = [];
 gm.tokens = [];
 sync();
+
+// Another scene tab in the same browser, and one that has no scene of its own to show.
+gm.lights = [light("kept")];
+sync();
+for (const sceneId of ["other", null]) {
+  receive({ data: structuredClone({ type: "state-update", state: { ...gm, lights: [], sceneId } }) });
+  assert.deepEqual(read().lights, gm.lights, `a message from scene ${sceneId} is ignored`);
+}
 
 console.log("player sync verified");
 process.exit(0);

@@ -3,15 +3,17 @@ import {
   requestState,
   subscribeToStateRequests,
   subscribeToStateUpdates,
-  type SyncState,
+  type SceneSyncState,
 } from "@/lib/windowSync";
 import { createScenePersister } from "@/stores/lightStore/persistScene";
 import type { LightStoreApi, TokenStoreApi } from "@/stores/lightStore/types";
 
-const getCombinedSyncState = (lightStore: LightStoreApi, tokenStore: TokenStoreApi): SyncState => {
+const getCombinedSyncState = (lightStore: LightStoreApi, tokenStore: TokenStoreApi): SceneSyncState => {
   const lightState = lightStore.getState();
   const tokenState = tokenStore.getState();
   return {
+    // A guest's tab only has the player's part of the scene, so it never speaks for it.
+    sceneId: lightState.creatorId ? lightState.sceneId : null,
     lights: lightState.lights,
     mirrors: lightState.mirrors,
     effects: lightState.effects,
@@ -60,7 +62,8 @@ export const registerGmSync = (lightStore: LightStoreApi, tokenStore: TokenStore
 };
 
 export const registerPlayerSync = (lightStore: LightStoreApi): void => {
-  subscribeToStateUpdates((syncedState) => {
+  subscribeToStateUpdates(({ sceneId, ...syncedState }) => {
+    if (sceneId !== lightStore.getState().sceneId) return;
     lightStore.getState()._applySyncedState(syncedState);
   });
 
