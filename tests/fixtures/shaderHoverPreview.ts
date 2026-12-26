@@ -74,8 +74,8 @@ mock.module("../../src/lib/hooks/useAnalyticsView", () => ({ useAnalyticsView() 
 mock.module("../../src/lib/analytics", () => ({ ANALYTICS_EVENTS: {}, capture() {} }));
 mock.module("../../src/components/ui/select", () => ({ Select: children, SelectContent: children, SelectItem: children, SelectTrigger: children, SelectValue: nothing }));
 mock.module("../../src/components/organisms/AppSettingsDialog", () => ({ AppSettingsDialog: nothing }));
-mock.module("../../src/components/molecules/EffectGlyph/EffectGlyph", () => ({ EffectGlyph: nothing }));
-mock.module("../../src/components/molecules/PlaceEffectButton/PlaceEffectButton", () => ({ PlaceEffectButton: nothing }));
+mock.module("../../src/components/molecules/EffectGlyph", () => ({ EffectGlyph: nothing }));
+mock.module("../../src/components/molecules/PlaceEffectButton", () => ({ PlaceEffectButton: nothing }));
 mock.module("../../src/pages/EffectLibraryPage/components/EffectDetail", () => ({ EffectDetail: nothing }));
 mock.module("../../src/pages/EffectLibraryPage/components/ModerationQueue", () => ({ ModerationQueue: nothing }));
 mock.module("../../src/pages/EffectLibraryPage/components/EffectCard", () => ({
@@ -88,7 +88,7 @@ mock.module("../../src/pages/EffectLibraryPage/components/EffectCard", () => ({
 
 const { createRoot } = await import("react-dom/client");
 const { MemoryRouter } = await import("react-router-dom");
-const { EffectLibraryPage } = await import("../../src/pages/EffectLibraryPage/EffectLibraryPage");
+const { EffectLibraryPage } = await import("../../src/pages/EffectLibraryPage");
 const root = createRoot(container as unknown as Element);
 const step = (action: () => void) => act(async () => { action(); await new Promise((resolve) => realSetTimeout(resolve, 5)); });
 await step(() => root.render(createElement(MemoryRouter, { initialEntries: ["/effects"] }, createElement(EffectLibraryPage))));

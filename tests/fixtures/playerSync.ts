@@ -36,7 +36,7 @@ const read = () => {
 };
 /** Every message is a structured clone, like over a real BroadcastChannel. */
 const sync = (state: SyncState = gm) => {
-  receive({ data: structuredClone({ type: "state-update", state }) });
+  receive({ data: structuredClone({ type: "state-update", state: { ...state, sceneId: "s" } }) });
   const now = read();
   assert.deepEqual({ ...now, activePresetId: null }, state, "the stores show exactly what was sent");
   return now;
@@ -45,6 +45,11 @@ const kept = (after: ReturnType<typeof read>, before: ReturnType<typeof read>) =
   Object.fromEntries(Object.entries(after).map(([key, value]) => [key, value === before[key as keyof typeof before]]));
 // Templates are always replaced, which is what retries token images that failed to load.
 const all = { lights: true, mirrors: true, effects: true, tokenTemplates: false, tokens: true };
+
+// Before the scene loads neither side has an id, which must not count as the same scene.
+receive({ data: structuredClone({ type: "state-update", state: { ...gm, sceneId: null } }) });
+assert.deepEqual(read().lights, [], "a message without a scene is ignored before this window's scene loads");
+useLightStore.setState({ sceneId: "s" });
 
 let before = sync();
 assert.deepEqual(kept(sync(), before), all, "an identical message changes nothing");
@@ -89,6 +94,14 @@ gm.lights = [light("z")];
 gm.mirrors = [];
 gm.tokens = [];
 sync();
+
+// Another scene tab in the same browser, and one that has no scene of its own to show.
+gm.lights = [light("kept")];
+sync();
+for (const sceneId of ["other", null]) {
+  receive({ data: structuredClone({ type: "state-update", state: { ...gm, lights: [], sceneId } }) });
+  assert.deepEqual(read().lights, gm.lights, `a message from scene ${sceneId} is ignored`);
+}
 
 console.log("player sync verified");
 process.exit(0);
