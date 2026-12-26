@@ -7,7 +7,7 @@ import {
   getLightMaxDistance,
   traceRay,
 } from "./rayTrace";
-import type { LightReflectionData, Ray, RaySegment } from "./types";
+import type { LightReflectionData, Point, Ray, RaySegment } from "./types";
 
 const emptyReflectionData = (): LightReflectionData => ({
   reflectionSegments: [],
@@ -31,51 +31,62 @@ const raysForLight = (light: Light): Ray[] => {
   }
 };
 
+const traceLight = (light: Light, visibleMirrors: Mirror[]): LightReflectionData => {
+  if (light.hidden) {
+    return emptyReflectionData();
+  }
+
+  const intensity = light.intensity ?? 1;
+  const maxDist = getLightMaxDistance(light);
+  const reflectionSegments: RaySegment[] = [];
+  const allSegments: RaySegment[] = [];
+  const primaryPolygon: Point[] = [];
+
+  for (const ray of raysForLight(light)) {
+    const segments = traceRay(ray, visibleMirrors, maxDist, intensity);
+    allSegments.push(...segments);
+    reflectionSegments.push(...segments.slice(1));
+
+    const primaryEnd = segments[0]?.end;
+    if (primaryEnd) {
+      primaryPolygon.push(primaryEnd);
+    }
+  }
+
+  return {
+    reflectionSegments,
+    allSegments,
+    hasReflections: reflectionSegments.length > 0,
+    primaryPolygon,
+  };
+};
+
+/**
+ * Traced lights, per mirrors array. The light store replaces a light or the mirrors
+ * array whenever one changes and never edits them in place, so identity is enough:
+ * dragging one light traces that light only. Entries die with their mirrors array.
+ */
+const traced = new WeakMap<Mirror[], WeakMap<Light, LightReflectionData>>();
+
 export const getReflectionData = (
   lights: Light[],
   mirrors: Mirror[],
 ): Map<string, LightReflectionData> => {
-  const result = new Map<string, LightReflectionData>();
+  let cache = traced.get(mirrors);
+  if (!cache) {
+    cache = new WeakMap();
+    traced.set(mirrors, cache);
+  }
   const visibleMirrors = mirrors.filter((m) => !m.hidden);
+  const result = new Map<string, LightReflectionData>();
 
   for (const light of lights) {
-    if (light.hidden) {
-      result.set(light.id, emptyReflectionData());
-      continue;
+    let data = cache.get(light);
+    if (!data) {
+      data = traceLight(light, visibleMirrors);
+      cache.set(light, data);
     }
-
-    const intensity = light.intensity ?? 1;
-    const rays = raysForLight(light);
-    const maxDist = getLightMaxDistance(light);
-    const reflectionSegments: RaySegment[] = [];
-    const allSegments: RaySegment[] = [];
-    const primaryPolygonPoints = [];
-
-    for (const ray of rays) {
-      const segments = traceRay(ray, visibleMirrors, maxDist, intensity);
-      allSegments.push(...segments);
-
-      const primaryEnd = segments[0]?.end;
-      if (primaryEnd) {
-        primaryPolygonPoints.push(primaryEnd);
-      }
-
-      if (segments.length > 1) {
-        for (let i = 1; i < segments.length; i++) {
-          const segment = segments[i];
-          if (segment) {
-            reflectionSegments.push(segment);
-          }
-        }
-      }
-    }
-
-    result.set(light.id, {
-      reflectionSegments,
-      allSegments,
-      hasReflections: reflectionSegments.length > 0,
-      primaryPolygon: primaryPolygonPoints,
-    });
+    result.set(light.id, data);
   }
 
   return result;

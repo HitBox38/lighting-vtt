@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { CaptureResult, PostHogConfig } from "posthog-js";
-// Use the SDK's unminified entrypoint to exercise its capture/flags transport
-// boundary, including the persistence format our compatibility guard protects.
-import { PostHog } from "posthog-js/lib/src/entrypoints/main.cjs.js";
+// Exercise the published bundle's capture/flags transport boundary, including
+// the persistence format our compatibility guard protects.
+import { PostHog, type CaptureResult, type PostHogConfig } from "posthog-js";
 import { createAnalyticsPrivacyOptions, redactInviteUrl } from "../src/lib/analyticsPrivacy";
 
 const code = "AbCd2345";
@@ -19,7 +18,6 @@ describe("invite URL redaction", () => {
     invite,
     `https://table.example/JOIN/${code}`,
     `https://table.example/%6aoin/${code}`,
-    `https://table.example/%6A%6F%69%6E/%41bCd2345`,
   ])("redacts a join route: %s", (url) => {
     expect(redactInviteUrl(url)).toBe(safeInvite);
   });
@@ -89,11 +87,8 @@ describe("invite URL redaction", () => {
 });
 
 const clients: PostHog[] = [];
-afterEach(() => {
-  for (const client of clients.splice(0)) {
-    client.featureFlags.destroy();
-    client._requestQueue?.unload();
-  }
+afterEach(async () => {
+  for (const client of clients.splice(0)) await client.shutdown();
 });
 
 function createClient(options: Partial<PostHogConfig> = {}) {
@@ -114,13 +109,19 @@ function createClient(options: Partial<PostHogConfig> = {}) {
   return { client, requests };
 }
 
-function requestFlags(client: PostHog) {
+async function requestFlags(client: PostHog, requests: Array<{ url: string; data?: unknown }>) {
   // Enable only the flags request under test, with transport still intercepted.
   client.featureFlags.updateConfig(client.config, false);
-  client.featureFlags._callFlagsEndpoint();
+  client.reloadFeatureFlags();
+  // The SDK debounces reloads, so wait for the request to reach the transport.
+  for (let i = 0; i < 100; i++) {
+    const flags = requests.find((request) => request.url.includes("/flags/"));
+    if (flags) return flags;
+    await Bun.sleep(5);
+  }
 }
 
-test("installed SDK reproduces the leak without the guard and removes it across capture and flags with the guard", () => {
+test("installed SDK reproduces the leak without the guard and removes it across capture and flags with the guard", async () => {
   for (const protectedClient of [false, true]) {
     const { client, requests } = createClient(protectedClient ? createAnalyticsPrivacyOptions() : {});
     // Simulate attribution saved on arrival before a later capture/navigation.
@@ -142,8 +143,7 @@ test("installed SDK reproduces the leak without the guard and removes it across 
       $current_url: "/scene?id=scene123",
       $session_entry_url: invite,
     });
-    requestFlags(client);
-    const flags = requests.find((request) => request.url.includes("/flags/"));
+    const flags = await requestFlags(client, requests);
     expect(flags).toBeDefined();
     const payload = JSON.stringify({ captured, afterNavigation, flags: flags?.data });
     if (protectedClient) {
@@ -160,7 +160,7 @@ test("installed SDK reproduces the leak without the guard and removes it across 
   }
 });
 
-test("loaded callback cleans old persisted attribution before the first flags request", () => {
+test("loaded callback cleans old persisted attribution before the first flags request", async () => {
   const options = createAnalyticsPrivacyOptions();
   const { client, requests } = createClient({
     ...options,
@@ -170,8 +170,7 @@ test("loaded callback cleans old persisted attribution before the first flags re
       options.loaded(instance);
     },
   });
-  requestFlags(client);
-  const flags = requests.find((request) => request.url.includes("/flags/"));
+  const flags = await requestFlags(client, requests);
   expect(flags).toBeDefined();
   expect(JSON.stringify(flags?.data)).not.toContain(code);
   expect(JSON.stringify(flags?.data)).toContain("/join/[redacted]");

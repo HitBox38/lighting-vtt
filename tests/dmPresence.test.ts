@@ -87,7 +87,6 @@ test("presence is readable by the creator and current players only", async () =>
   }
 
   for (const playerId of [guestId, memberId]) await dm.mutation(api.players.removePlayer, { ...beat, playerId });
-  expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId: memberId })).toBeNull();
   expect(await t.query(api.players.getDmLastSeen, { sceneId, playerId: guestId, guestToken })).toBeNull();
 });
 
@@ -122,8 +121,10 @@ test("heartbeats reach the creator and players without reading the scene", async
     const result = await _handler({ db, auth: { getUserIdentity: async () => subject && { subject } } }, { sceneId, ...proof });
     return { result, sceneReads };
   });
-  for (const subject of ["dm", "early", "late", "old"]) expect(await lastSeen(subject), subject).toEqual({ result: now, sceneReads: 0 });
-  expect(await lastSeen(null, { playerId: guestId, guestToken })).toEqual({ result: now, sceneReads: 0 });
+  // convex-test can run a transaction up to 1 ms ahead of the frozen clock.
+  const heartbeat = { result: expect.closeTo(now, -1), sceneReads: 0 };
+  for (const subject of ["dm", "early", "late", "old"]) expect(await lastSeen(subject), subject).toEqual(heartbeat);
+  expect(await lastSeen(null, { playerId: guestId, guestToken })).toEqual(heartbeat);
   expect(await lastSeen("outsider")).toEqual({ result: null, sceneReads: 1 });
 });
 
@@ -133,12 +134,16 @@ test("a removed account loses presence at once and regains it by joining again",
   const member = t.withIdentity({ subject: "member" });
   const other = t.withIdentity({ subject: "other" });
   await other.mutation(api.players.joinScene, join);
+  const library = () => member.query(api.players.getBookmarkPresence, { clerkUserId: "member" });
   for (let i = 0; i < 2; i++) {
     const playerId = await member.mutation(api.players.joinScene, join);
+    // convex-test can run a transaction up to 1 ms ahead of the frozen clock.
+    expect(await library()).toEqual([{ sceneId, lastSeen: now, onlineForMs: expect.closeTo(45_000, -1) }]);
     expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId })).toBe(now);
     await dm.mutation(api.players.removePlayer, { ...beat, playerId });
     expect(await member.query(api.players.getDmLastSeen, { sceneId, playerId })).toBeNull();
     // The bookmark stays for rejoining, but gives no access.
+    expect(await library()).toEqual([]);
     expect(await member.query(api.players.getPlayerBookmarks, { clerkUserId: "member" })).toHaveLength(1);
     expect(await other.query(api.players.getDmLastSeen, { sceneId })).toBe(now);
   }

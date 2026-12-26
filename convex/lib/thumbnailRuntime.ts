@@ -32,7 +32,7 @@ export async function withThumbnailRuntime<T>(
   const installer = vgpuRequire.resolve.paths("@vgpu/adapter-node")
     ?.map((root) => join(root, "@vgpu/adapter-node/dist/software-renderer-installer.js")).find(existsSync);
   if (!installer) throw new Error("vgpu installer is unavailable");
-  const paths = { vgpu: require.resolve("vgpu/node"), pngjs: require.resolve("pngjs"), tar: require.resolve("tar"), installer };
+  const paths = { vgpu: require.resolve("vgpu/node"), prepare: vgpuRequire.resolve("@vgpu/wgsl/prepare"), pngjs: require.resolve("pngjs"), tar: require.resolve("tar"), installer };
   const directory = mkdtempSync(join(tmpdir(), "lighting-vtt-vulkan-"));
   try {
     for (const asset of VULKAN_LIBRARIES) {
@@ -42,7 +42,7 @@ export async function withThumbnailRuntime<T>(
     }
     const env: NodeJS.ProcessEnv = {
       PATH: process.env.PATH, HOME: tmpdir(), TMP: tmpdir(), TEMP: tmpdir(),
-      VGPU_CACHE_DIR: options.freshCache ? join(directory, "cache") : join(tmpdir(), "lighting-vtt-vgpu-0.4.0"), VGPU_ADAPTER: "software",
+      VGPU_CACHE_DIR: options.freshCache ? join(directory, "cache") : join(tmpdir(), "lighting-vtt-vgpu-0.7.1"), VGPU_ADAPTER: "software",
       LD_LIBRARY_PATH: [directory, process.env.LD_LIBRARY_PATH].filter(Boolean).join(":"),
     };
     const run = (mode: string, extra: object = {}, timeoutMs?: number) =>

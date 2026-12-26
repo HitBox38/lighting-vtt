@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { usePostHog } from "@posthog/react";
 import { DisplaySurveyType } from "posthog-js";
+import { MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
@@ -23,11 +24,13 @@ export function FeedbackButton({ surface }: { surface: "scene_library" | "dm_con
     return () => { clearTimeout(timeout); unsubscribe(); };
   }, [posthog, ready]);
 
-  if (ready && surveyState === "loading") return <Button disabled size="sm" variant="ghost" title="Loading feedback">Feedback</Button>;
-  if (!ready || surveyState !== "available") return <Button asChild size="sm" variant="ghost"><a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>Feedback</a></Button>;
+  const label = surface === "dm_controls" ? <><MessageSquare className="size-4" aria-hidden="true" />Feedback</> : "Feedback";
+
+  if (ready && surveyState === "loading") return <Button disabled size="sm" variant="ghost" title="Loading feedback">{label}</Button>;
+  if (!ready || surveyState !== "available") return <Button asChild size="sm" variant="ghost"><a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{label}</a></Button>;
   return <Button size="sm" variant="ghost" onClick={() => {
     const properties = { ...getAnalyticsContext(), surface };
     posthog.capture(ANALYTICS_EVENTS.FeedbackOpened, properties);
     posthog.displaySurvey(FEEDBACK_SURVEY_ID, { displayType: DisplaySurveyType.Popover, ignoreConditions: true, ignoreDelay: true, properties });
-  }}>Feedback</Button>;
+  }}>{label}</Button>;
 }

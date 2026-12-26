@@ -41,7 +41,7 @@ describe("player map touch navigation", () => {
     pointer("pointerdown", 1, 100, 100);
     pointer("pointerdown", 2, 100, 100);
     pointer("globalpointermove", 2, 200, 100);
-    expect(Number.isFinite(map.x)).toBe(true);
+    expect([map.x, map.y, map.scale.x]).toEqual([0, 0, 1]);
     pointer("globalpointermove", 2, 1000, 100);
     expect(map.scale.x).toBe(3);
     pointer("globalpointermove", 2, 101, 100);

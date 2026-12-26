@@ -166,7 +166,7 @@ export function PlacementOverlay({
         ) : null}
       </div>
       <div
-        className="workshop-panel absolute bottom-5 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-3 px-4 py-3"
+        className="workshop-panel absolute inset-x-0 bottom-5 z-40 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-2 px-3 py-3 sm:gap-3 sm:px-4"
         role="status"
       >
         <span className="text-sm">
@@ -182,7 +182,7 @@ export function PlacementOverlay({
           Place at center
         </Button>
         <Button size="sm" variant="ghost" onClick={cancelPlacement}>
-          Cancel <kbd className="ml-1 text-xs opacity-60">Esc</kbd>
+          Cancel <kbd className="ml-1 hidden text-xs opacity-60 sm:inline">Esc</kbd>
         </Button>
       </div>
     </>

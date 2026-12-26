@@ -25,7 +25,7 @@ async function setup(visibility: "public" | "private" | "hidden" = "private") {
       visibility, latestVersion: 2, createdAt: 1, updatedAt: 1,
     });
     for (const version of [1, 2]) {
-      await ctx.db.insert("effectVersions", { ...definition, effectId: id, version, createdAt: 1 });
+      await ctx.db.insert("effectVersions", { ...definition, effectId: id, version, createdAt: 1, releasedAt: 1 });
     }
     return id;
   });
@@ -94,12 +94,10 @@ test("author-owned scenes share only actively pinned private versions", async ()
   await preset([pin], true);
   expect(await t.query(api.effects.getVersions, { refs, sceneId: authorScene })).toEqual([]);
   await update([pin], true);
-  for (const viewer of [other]) {
-    const rows = await viewer.query(api.effects.getVersions, { refs, sceneId: authorScene });
-    expect(rows.map((row) => row.version)).toEqual([1]);
-    expect(await viewer.query(api.effects.getVersions, { refs })).toEqual([]);
-    expect(await viewer.query(api.effects.getVersions, { refs, sceneId: otherScene })).toEqual([]);
-  }
+  const rows = await other.query(api.effects.getVersions, { refs, sceneId: authorScene });
+  expect(rows.map((row) => row.version)).toEqual([1]);
+  expect(await other.query(api.effects.getVersions, { refs })).toEqual([]);
+  expect(await other.query(api.effects.getVersions, { refs, sceneId: otherScene })).toEqual([]);
   expect(await author.query(api.effects.getVersions, { refs })).toHaveLength(2);
 });
 

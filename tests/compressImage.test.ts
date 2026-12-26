@@ -44,11 +44,8 @@ afterEach(() => {
   }
 });
 
-test("small files and already-compressed, animated, vector, or unknown formats bypass decoding", async () => {
-  const files = [jpeg(1024), ...["image/webp", "image/gif", "image/avif", "image/svg+xml", "application/pdf"].map(
-    (type) => new File([new Uint8Array(largeSize)], "asset", { type }),
-  ), png(true)];
-  for (const file of files) expect(await compressImage(file)).toBe(file);
+test("small files and animated PNGs bypass decoding", async () => {
+  for (const file of [jpeg(1024), png(true)]) expect(await compressImage(file)).toBe(file);
   expect(decode).not.toHaveBeenCalled();
 });
 

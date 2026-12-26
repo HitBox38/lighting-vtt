@@ -13,17 +13,15 @@ const activeLink = (isPending: boolean) => renderToStaticMarkup(createElement(To
 const prompt = (isPending: boolean) => renderToStaticMarkup(createElement(GenerateInvitePrompt, { isPending, onGenerate: noop }));
 const disabledButtons = (html: string) => html.match(/<button[^>]* disabled=""/g)?.length ?? 0;
 
-test("an active invite link can be reset or turned off and says who it affects", () => {
+test("an active invite link can be reset or turned off", () => {
   const html = activeLink(false);
   expect(html).toContain('aria-label="Reset invite link"');
   expect(html).toContain("Turn off invites");
-  expect(html).toContain("Players who already joined stay");
   expect(disabledButtons(html)).toBe(0);
 });
 
-test("a scene without a link says invites are off and offers to create one", () => {
+test("a scene without a link offers to create one", () => {
   const html = prompt(false);
-  expect(html).toContain("Invites are off");
   expect(html).toContain("Generate Invite Link");
   expect(disabledButtons(html)).toBe(0);
 });

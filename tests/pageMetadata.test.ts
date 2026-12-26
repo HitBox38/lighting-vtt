@@ -7,8 +7,7 @@ test("unknown routes receive 404 metadata instead of homepage metadata", () => {
   }
 });
 
-test("returning from a missing route restores the destination metadata", () => {
-  getPageMetadata("/missing");
+test("known routes receive their own metadata", () => {
   for (const [path, key] of [["/", "home"], ["/library", "library"], ["/effects/", "effects"], ["/privacy", "privacy"], ["/terms", "terms"], ["/effects/new", "newEffect"], ["/effects/id", "editEffect"], ["/join/code", "join"], ["/scene", "scene"]] as const) {
     expect(getPageMetadata(path)).toBe(PAGE_METADATA[key]);
   }

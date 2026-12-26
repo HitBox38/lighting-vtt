@@ -14,8 +14,9 @@ import {
   clampScale,
   getCanvasFromApp,
 } from "@/components/templates/GameCanvas/helpers";
-import { useTokenManager } from "@/stores/tokenStore/hooks/useTokenManager";
+import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
+import { renderOnChange } from "@/lib/renderOnChange";
 
 export function useCanvasInteraction({
   isGM,
@@ -27,7 +28,9 @@ export function useCanvasInteraction({
   viewportSize: { width: number; height: number };
 }) {
   const posthog = usePostHog();
-  const { placementTemplateId, addTokenInstance } = useTokenManager();
+  // Read single fields: subscribing to `tokens` here would re-render the whole canvas on every drag move.
+  const placementTemplateId = useTokenStore((state) => state.placementTemplateId);
+  const addTokenInstance = useTokenStore((state) => state.addTokenInstance);
   const appRef = useRef<PixiApplication | null>(null);
   const containerRef = useRef<PixiContainer | null>(null);
   const spriteRef = useRef<PixiSprite | null>(null);
@@ -231,6 +234,7 @@ export function useCanvasInteraction({
 
   const handleAppInit = (app: PixiApplication) => {
     appRef.current = app;
+    renderOnChange(app);
     const canvas = getCanvasFromApp(app);
     if (canvas) {
       attachInteractionHandlers(canvas, app);

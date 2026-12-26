@@ -196,6 +196,7 @@ export const sceneDocValidator = v.object({
   creatorId: v.string(),
   name: v.string(),
   mapUrl: v.string(),
+  thumbnailUrl: v.optional(v.string()),
   lights: v.array(lightValidator),
   mirrors: v.array(mirrorValidator),
   effects: v.optional(v.array(effectInstanceValidator)),
@@ -254,6 +255,8 @@ export default defineSchema({
     creatorId: v.string(),
     name: v.string(),
     mapUrl: v.string(),
+    /** Small picture of the map for library cards. Missing on older scenes until their creator opens them. */
+    thumbnailUrl: v.optional(v.string()),
     lights: v.array(lightValidator),
     mirrors: v.array(mirrorValidator),
     effects: v.optional(v.array(effectInstanceValidator)),
@@ -330,19 +333,8 @@ export default defineSchema({
     .searchIndex("search_public_effects", { searchField: "publicSearchText", filterFields: ["visibility", "publicCategory"] })
     .index("by_author", ["authorId"])
     .index("by_author_and_name", ["authorId", "name"])
-    .index("by_visibility", ["visibility", "updatedAt"])
     .index("by_visibility_and_name", ["visibility", "name"])
-    .index("by_visibility_and_category", [
-      "visibility",
-      "category",
-      "updatedAt",
-    ])
     .index("by_author_and_category", ["authorId", "category", "updatedAt"])
-    .index("by_visibility_and_category_and_name", [
-      "visibility",
-      "category",
-      "name",
-    ])
     .index("by_author_and_category_and_name", [
       "authorId",
       "category",

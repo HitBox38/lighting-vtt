@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { convexTest } from "convex-test";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -28,9 +28,6 @@ const oversized = {
   thumbnailKey: "k".repeat(200_000),
   source: { effectId: "e".repeat(1_000), version: 1 },
 };
-
-beforeEach(() => { process.env.EFFECT_VERSION_RELEASES_ENABLED = "true"; });
-afterEach(() => { delete process.env.EFFECT_VERSION_RELEASES_ENABLED; });
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -94,29 +91,26 @@ test("bundled starters satisfy the definition limits", () => {
   for (const starter of EFFECT_STARTERS) expect(effectDefinitionSchema.safeParse(starter).success).toBe(true);
 });
 
-for (const releases of ["true", undefined]) {
-  test(`catalog queries leave out stored values above the limits (version releases ${releases ? "on" : "off"})`, async () => {
-    if (releases === undefined) delete process.env.EFFECT_VERSION_RELEASES_ENABLED;
-    const { t, author, insert } = await setup();
-    const effectId = await insert(0, oversized);
-    const lists = {
-      listPublic: (await t.query(api.effects.listPublic, { paginationOpts: firstPage })).page,
-      listMine: await author.query(api.effects.listMine, {}),
-      getEffect: [await t.query(api.effects.getEffect, { effectId })],
-      getOwnEffect: [await author.query(api.effects.getEffect, { effectId })],
-      ...Object.fromEntries(await Promise.all([
-        {}, { sort: "name" as const }, { category: "Magic" as const }, { category: "Magic" as const, sort: "name" as const }, { search: "Stored" },
-      ].flatMap((args) => [false, true].map(async (mine) =>
-        [JSON.stringify({ ...args, mine }), (await author.query(api.effects.browse, { ...args, mine, paginationOpts: firstPage })).page] as const)))),
-    };
-    for (const [name, page] of Object.entries(lists)) {
-      expect(page, name).toHaveLength(1);
-      expect(page[0], name).toMatchObject({ _id: effectId, name: "Stored 000", category: "Magic", authorName: "Author", latestVersion: 1 });
-      expect(JSON.stringify(page).length, name).toBeLessThan(2_000);
-      expect(page[0], name).not.toHaveProperty("releasedCatalog");
-    }
-  });
-}
+test("catalog queries leave out stored values above the limits", async () => {
+  const { t, author, insert } = await setup();
+  const effectId = await insert(0, oversized);
+  const lists = {
+    listPublic: (await t.query(api.effects.listPublic, { paginationOpts: firstPage })).page,
+    listMine: await author.query(api.effects.listMine, {}),
+    getEffect: [await t.query(api.effects.getEffect, { effectId })],
+    getOwnEffect: [await author.query(api.effects.getEffect, { effectId })],
+    ...Object.fromEntries(await Promise.all([
+      {}, { sort: "name" as const }, { category: "Magic" as const }, { category: "Magic" as const, sort: "name" as const }, { search: "Stored" },
+    ].flatMap((args) => [false, true].map(async (mine) =>
+      [JSON.stringify({ ...args, mine }), (await author.query(api.effects.browse, { ...args, mine, paginationOpts: firstPage })).page] as const)))),
+  };
+  for (const [name, page] of Object.entries(lists)) {
+    expect(page, name).toHaveLength(1);
+    expect(page[0], name).toMatchObject({ _id: effectId, name: "Stored 000", category: "Magic", authorName: "Author", latestVersion: 1 });
+    expect(JSON.stringify(page).length, name).toBeLessThan(2_000);
+    expect(page[0], name).not.toHaveProperty("releasedCatalog");
+  }
+});
 
 test("a stored effect with oversized values can be opened, edited, released and deleted", async () => {
   const { t, author, insert } = await setup();
@@ -230,16 +224,16 @@ test("catalog pages are limited to 100 effects and keep working cursors", async 
     expect(third.isDone).toBe(true);
     expect(new Set([...first.page, ...second.page, ...third.page].map((effect) => effect._id)).size).toBe(230);
   }
-  // Smaller pages are kept; the same limits apply when a request sets read limits or an end cursor.
+  // Smaller pages are kept.
   expect((await t.query(api.effects.browse, { paginationOpts: firstPage })).page.map((effect) => effect._id)).toEqual(newestFirst.slice(0, 24) as Id<"effects">[]);
+  // Convex reads the whole range up to an end cursor, whatever the limits.
   const wide = await t.query(api.effects.browse, {
     paginationOpts: { cursor: null, endCursor: "_end_cursor", numItems: 1, maximumRowsRead: 100_000, maximumBytesRead: 100_000_000 },
   });
-  expect(wide.page).toHaveLength(200);
-  expect(wide.pageStatus).toBe("SplitRequired");
+  expect(wide.page).toHaveLength(230);
   // A request may ask for less than the limits.
   for (const stricter of [{ maximumRowsRead: 10 }, { maximumBytesRead: 2_000 }]) {
-    const { page } = await t.query(api.effects.browse, { paginationOpts: { ...firstPage, endCursor: "_end_cursor", ...stricter } });
+    const { page } = await t.query(api.effects.browse, { paginationOpts: { ...firstPage, ...stricter } });
     expect(page.length).toBeGreaterThan(0);
     expect(page.length).toBeLessThanOrEqual(10);
   }

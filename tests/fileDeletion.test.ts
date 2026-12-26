@@ -1,5 +1,5 @@
 import { registerRateLimiter } from "./helpers/rateLimiter";
-import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { internal } from "../convex/_generated/api";
@@ -22,17 +22,20 @@ function createProvider() {
   });
 }
 let provider: ReturnType<typeof createProvider>;
-let network: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
+type FetchHandler = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+const realFetch = globalThis.fetch;
+// convex-test exposes fetch through an accessor, which spyOn cannot wrap; assign instead.
+const setFetch = (handler: FetchHandler) => { globalThis.fetch = handler as typeof fetch; };
 beforeEach(() => {
   process.env.UPLOADTHING_TOKEN = Buffer.from(JSON.stringify({
     apiKey: "sk_deletion_test_only", appId: "testapp", regions: ["test"],
   })).toString("base64");
   provider = createProvider();
   // Intercept the network boundary: UTApi binds its instance methods itself.
-  network = spyOn(globalThis, "fetch").mockImplementation((input: string | URL | Request, init?: RequestInit) => provider(input, init));
+  setFetch((input, init) => provider(input, init));
 });
 afterEach(() => {
-  network.mockRestore();
+  globalThis.fetch = realFetch;
   if (previousToken === undefined) delete process.env.UPLOADTHING_TOKEN;
   else process.env.UPLOADTHING_TOKEN = previousToken;
 });
@@ -119,7 +122,7 @@ test("client cancellation/template cleanup uses the site host and fresh auth; fa
   const { alice } = await setup();
   let calls = 0;
   let clientCalls = 0;
-  network.mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+  setFetch(async (input, init) => {
     const req = new Request(input, init);
     if (req.url !== "https://test.convex.site/api/uploadthing/delete") return provider(input, init);
     clientCalls++;
@@ -132,16 +135,12 @@ test("client cancellation/template cleanup uses the site host and fresh auth; fa
     expect(options.template).toBe("convex");
     return `token-${++calls}`;
   };
-  try {
-    await deleteUploadedFile(key, "https://test.convex.site", getToken);
-    await deleteUploadedFile(key, "https://test.convex.site", getToken);
-    expect(provider).toHaveBeenCalledTimes(2);
-    provider.mockResolvedValueOnce(Response.json({ success: false, deletedCount: 0 }));
-    await expect(deleteUploadedFile(key, "https://test.convex.site", getToken)).rejects.toThrow("500");
-    const before = clientCalls;
-    await expect(deleteUploadedFile(key, "https://test.convex.site", async () => null)).rejects.toThrow("Sign in");
-    expect(clientCalls).toBe(before);
-  } finally {
-    network.mockRestore();
-  }
+  await deleteUploadedFile(key, "https://test.convex.site", getToken);
+  await deleteUploadedFile(key, "https://test.convex.site", getToken);
+  expect(provider).toHaveBeenCalledTimes(2);
+  provider.mockResolvedValueOnce(Response.json({ success: false, deletedCount: 0 }));
+  await expect(deleteUploadedFile(key, "https://test.convex.site", getToken)).rejects.toThrow("500");
+  const before = clientCalls;
+  await expect(deleteUploadedFile(key, "https://test.convex.site", async () => null)).rejects.toThrow("Sign in");
+  expect(clientCalls).toBe(before);
 });
