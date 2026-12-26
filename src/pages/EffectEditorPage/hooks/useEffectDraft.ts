@@ -172,6 +172,7 @@ export function toDefinition(draft: EffectDraft): EffectDefinition {
 
 /** Zod issues keyed by dotted path, e.g. `"name"` or `"params.2.key"`. */
 export type DraftIssues = ReadonlyMap<string, string>;
+const NO_ISSUES: DraftIssues = new Map();
 
 export interface EffectDraftState {
   draft: EffectDraft;
@@ -289,14 +290,18 @@ export function useEffectDraft(
           `${recoveryKey}:${draft.kind}`,
           JSON.stringify(draft),
         );
-        setRecoveryStatus("saved");
+        return "saved";
       } catch {
-        setRecoveryStatus("unavailable");
+        return "unavailable";
       }
     };
-    const timer = window.setTimeout(persist, 300);
+    const timer = window.setTimeout(() => {
+      const status = persist();
+      if (status) setRecoveryStatus(status);
+    }, 300);
     return () => {
       window.clearTimeout(timer);
+      // A newer draft is still pending here, so the status waits for the timer.
       persist();
     };
   }, [draft, recoveryKey, recoveryCandidate]);
@@ -348,13 +353,12 @@ export function useEffectDraft(
 
   const issues = useMemo<DraftIssues>(() => {
     const result = effectDefinitionSchema.safeParse(definition);
+    if (result.success) return NO_ISSUES;
     const map = new Map<string, string>();
-    if (!result.success) {
-      for (const issue of result.error.issues) {
-        const path = issue.path.join(".");
-        // Keep the first message per field; later ones are usually consequences of it.
-        if (!map.has(path)) map.set(path, issue.message);
-      }
+    for (const issue of result.error.issues) {
+      const path = issue.path.join(".");
+      // Keep the first message per field; later ones are usually consequences of it.
+      if (!map.has(path)) map.set(path, issue.message);
     }
     return map;
   }, [definition]);
