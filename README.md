@@ -93,6 +93,10 @@ bun run build
 Bun is the package manager; commit `bun.lock` when updating dependencies. The
 `packageManager` field and the project Bun dependency track Bun 1.5.0.
 
+`react-native` is overridden with the empty package in `third_party/empty-package`,
+so a peer dependency cannot pull it into this web app. No current dependency
+requests it.
+
 `bun run build` uses TypeScript 7 (`tsc`). The `typescript` package name aliases
 `@typescript/typescript6` so ESLint and other compiler-API consumers use the
 compatible TypeScript 6 API. `@typescript/native` supplies TypeScript 7 without
