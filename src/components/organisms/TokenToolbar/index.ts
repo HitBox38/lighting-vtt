@@ -1,1 +1,0 @@
-export { TokenToolbar } from "./TokenToolbar";

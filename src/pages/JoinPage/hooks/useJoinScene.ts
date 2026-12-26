@@ -63,7 +63,8 @@ export function useJoinScene() {
   }, [sceneInfo, alreadyJoined, posthog, analyticsReady, user]);
 
   const handleJoin = async () => {
-    if (!sceneInfo || authLoading || (user && !isAuthenticated) || !playerName.trim() || !characterName.trim()) {
+    // Rejoining needs no names: the server resumes the player it already has.
+    if (!sceneInfo || authLoading || (user && !isAuthenticated) || (!alreadyJoined && (!playerName.trim() || !characterName.trim()))) {
       return;
     }
     const measurable = analyticsOperationGuard();

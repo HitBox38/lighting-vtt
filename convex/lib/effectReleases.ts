@@ -3,24 +3,12 @@ import type { QueryCtx, MutationCtx } from "../_generated/server";
 import { omitOversizedMetadata } from "../../shared/effects";
 import { findThumbnail } from "./thumbnailJobs";
 
-export async function versionReleasesEnabled(ctx: QueryCtx | MutationCtx): Promise<boolean> {
-  return process.env.EFFECT_VERSION_RELEASES_ENABLED === "true" || Boolean(await ctx.db.query("effectReleaseRollout").withIndex("by_name", q => q.eq("name", "versioned")).unique());
-}
-
-/** Once a mutation can create private working versions, rollback cannot reopen them. */
-export async function retainVersionReleasePolicy(ctx: MutationCtx): Promise<void> {
-  if (process.env.EFFECT_VERSION_RELEASES_ENABLED !== "true") return;
-  const existing = await ctx.db.query("effectReleaseRollout").withIndex("by_name", q => q.eq("name", "versioned")).unique();
-  if (!existing) await ctx.db.insert("effectReleaseRollout", { name: "versioned", activatedAt: Date.now() });
-}
-
-export function isReleased(effect: Doc<"effects">, version: Doc<"effectVersions">): boolean {
+function isReleased(effect: Doc<"effects">, version: Doc<"effectVersions">): boolean {
   return version.releasedAt !== undefined || version.version <= (effect.legacyReleasedThrough ?? 0);
 }
 
-export function canReadVersion(effect: Doc<"effects">, version: Doc<"effectVersions">, userId: string | null, versioned: boolean): boolean {
-  return effect.authorId === userId || (effect.visibility === "public" &&
-    (!versioned || isReleased(effect, version)));
+export function canReadVersion(effect: Doc<"effects">, version: Doc<"effectVersions">, userId: string | null): boolean {
+  return effect.authorId === userId || (effect.visibility === "public" && isReleased(effect, version));
 }
 
 export async function releaseSnapshot(ctx: QueryCtx | MutationCtx, effect: Doc<"effects">, version: Doc<"effectVersions">) {

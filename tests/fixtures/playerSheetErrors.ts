@@ -30,7 +30,7 @@ mock.module(`${base}/InviteLinkSection/components/GenerateInvitePrompt`, () => (
 
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { InviteLinkSection } = await import("../../src/components/organisms/PlayersSheet/components/InviteLinkSection/InviteLinkSection");
+const { InviteLinkSection } = await import("../../src/components/organisms/PlayersSheet/components/InviteLinkSection");
 const { usePlayerCardActions } = await import("../../src/components/organisms/PlayersSheet/components/PlayerCard/hooks/usePlayerCardActions");
 
 const scene = { sceneId: "scene" as never, creatorId: "dm" };

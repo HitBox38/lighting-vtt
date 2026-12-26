@@ -1,17 +1,17 @@
 import {
   broadcastState,
-  requestState,
-  subscribeToStateRequests,
   subscribeToStateUpdates,
-  type SyncState,
+  type SceneSyncState,
 } from "@/lib/windowSync";
 import { createScenePersister } from "@/stores/lightStore/persistScene";
 import type { LightStoreApi, TokenStoreApi } from "@/stores/lightStore/types";
 
-const getCombinedSyncState = (lightStore: LightStoreApi, tokenStore: TokenStoreApi): SyncState => {
+const getCombinedSyncState = (lightStore: LightStoreApi, tokenStore: TokenStoreApi): SceneSyncState => {
   const lightState = lightStore.getState();
   const tokenState = tokenStore.getState();
   return {
+    // A guest's tab only has the player's part of the scene, so it never speaks for it.
+    sceneId: lightState.creatorId ? lightState.sceneId : null,
     lights: lightState.lights,
     mirrors: lightState.mirrors,
     effects: lightState.effects,
@@ -49,22 +49,12 @@ export const registerGmSync = (lightStore: LightStoreApi, tokenStore: TokenStore
       schedulePersist();
     }
   });
-
-  subscribeToStateRequests(() => getCombinedSyncState(lightStore, tokenStore));
-
-  if (typeof window !== "undefined") {
-    setTimeout(() => {
-      broadcastState(getCombinedSyncState(lightStore, tokenStore));
-    }, 100);
-  }
 };
 
 export const registerPlayerSync = (lightStore: LightStoreApi): void => {
-  subscribeToStateUpdates((syncedState) => {
+  subscribeToStateUpdates(({ sceneId, ...syncedState }) => {
+    // Before its scene loads this window has no id either, and two missing ids are not a match.
+    if (!sceneId || sceneId !== lightStore.getState().sceneId) return;
     lightStore.getState()._applySyncedState(syncedState);
   });
-
-  if (typeof window !== "undefined") {
-    requestState();
-  }
 };

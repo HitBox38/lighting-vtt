@@ -1,1 +1,0 @@
-export { EffectDetail } from "./EffectDetail";

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Eye, EyeOff, Pause, Play, RotateCcw } from "lucide-react";
-import { EffectPreview } from "./EffectPreview";
+import { EffectPreview } from ".";
 import { Button } from "@/components/ui/button";
 import {
   Select,
