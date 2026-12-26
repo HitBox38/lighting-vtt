@@ -81,3 +81,27 @@ test('gate on legacy CI too, including changes during preflight, but allow a Ver
   await preview(args, () => withStatus('Vercel', 'FAILURE'), api)
   assert.equal(posts.length, 1)
 })
+
+test('an ineligible PR never receives a retry hint for unknown mergeability', async () => {
+  const { api, posts } = fixture()
+  for (const change of [
+    { state: 'CLOSED' }, { state: 'MERGED' }, { isDraft: true },
+    { isCrossRepository: true }, { headRefName: 'main' }, { headRefName: 'pre-prod' },
+  ]) {
+    const ineligible = { ...pr, mergeable: 'UNKNOWN', ...change }
+    await assert.rejects(preview(args, () => ineligible, api), /Requires an open/)
+  }
+  assert.equal(posts.length, 0)
+})
+
+test('report a stale SHA or changed branch before asking the caller to wait for CI', async () => {
+  const { api, posts } = fixture()
+  const pending = { ...pr, statusCheckRollup: [{ __typename: 'CheckRun', conclusion: null }] }
+  const changed = { ...pending, headRefOid: 'b'.repeat(40) }
+  await assert.rejects(preview(args, () => changed, api), /Head changed/)
+  for (const current of [changed, { ...pending, headRefName: 'feature/new' }]) {
+    let reads = 0
+    await assert.rejects(preview(args, () => ++reads === 1 ? pr : current, api), /PR changed during preflight/)
+  }
+  assert.equal(posts.length, 0)
+})

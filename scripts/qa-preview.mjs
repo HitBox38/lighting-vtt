@@ -35,12 +35,12 @@ async function vercel(path, query, body) {
 }
 
 function requireReady(pr) {
+  if (pr.state !== 'OPEN' || pr.isDraft || pr.isCrossRepository || !pr.headRefName ||
+      releaseBranches.includes(pr.headRefName) || !['MERGEABLE', 'UNKNOWN'].includes(pr.mergeable)) {
+    throw new Error('Requires an open, ready, mergeable PR from a local feature branch.')
+  }
   if (pr.mergeable === 'UNKNOWN') {
     throw new Error('GitHub is still computing mergeability. Retry shortly.')
-  }
-  if (pr.state !== 'OPEN' || pr.isDraft || pr.isCrossRepository || !pr.headRefName ||
-      releaseBranches.includes(pr.headRefName) || pr.mergeable !== 'MERGEABLE') {
-    throw new Error('Requires an open, ready, mergeable PR from a local feature branch.')
   }
   // The Vercel status is the output of this request. A previous failed preview
   // must not block a retry. Require at least one successful Actions check.
@@ -60,10 +60,10 @@ export async function preview(args, readPR = getPR, api = vercel) {
     throw new Error('Usage: node scripts/qa-preview.mjs PR [--deploy FULL_SHA]')
   }
   const pr = readPR(number)
-  requireReady(pr)
   const ref = pr.headRefName
   const sha = pr.headRefOid
   if (approved && approved !== sha) throw new Error('Head changed. Review the new SHA first.')
+  requireReady(pr)
   const project = await api('/v9/projects/' + name)
   const link = project.link
   if (link?.type !== 'github' || link.org?.toLowerCase() !== 'hitbox38' ||
@@ -77,10 +77,10 @@ export async function preview(args, readPR = getPR, api = vercel) {
   if (existing) return existing.url || existing.uid || existing.id
   if (!approved) return 'Ready for QA. To deploy this commit: node scripts/qa-preview.mjs ' + number + ' --deploy ' + sha
   const current = readPR(number)
-  requireReady(current)
   if (current.headRefOid !== sha || current.headRefName !== ref) {
     throw new Error('PR changed during preflight. Recheck before deploying.')
   }
+  requireReady(current)
   // Omitting target requests a preview. Never inherit a previous production target.
   const deployment = await api('/v13/deployments', {}, {
     name, project: project.id, gitSource: { type: 'github', repoId: link.repoId, ref, sha },
