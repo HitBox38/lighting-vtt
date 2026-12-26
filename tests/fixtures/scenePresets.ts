@@ -35,7 +35,7 @@ mock.module("../../src/pages/ScenePage/hooks/useDmOnline", () => ({ useDmOnline:
 const { createElement } = await import("react");
 const { flushSync } = await import("react-dom");
 const { createRoot } = await import("react-dom/client");
-const { ScenePage } = await import("../../src/pages/ScenePage/ScenePage");
+const { ScenePage } = await import("../../src/pages/ScenePage");
 const { useLightStore } = await import("../../src/stores/lightStore/lightStore");
 
 const shown = () => `${useLightStore.getState().sceneId}:${useLightStore.getState().presets.map(({ id }) => id).join()}`;
