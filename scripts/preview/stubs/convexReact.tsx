@@ -40,6 +40,10 @@ const version = (effectId: unknown, number: unknown) => {
 const queries: Record<string, (args: Args) => unknown> = {
   "scenes:getById": () => ({ ...scene, isCreator: true }),
   "scenes:getByCreatorId": () => [scene],
+  "scenes:getSummariesByCreatorId": () => {
+    const { _id, _creationTime, name, mapUrl, updatedAt, lights, presets } = scene;
+    return [{ _id, _creationTime, name, mapUrl, updatedAt, lightCount: lights.length, presetCount: presets.length }];
+  },
   "players:getDmLastSeen": () => now,
   "players:getSceneByInviteCode": ({ inviteCode }) => inviteCode === scene.inviteCode ? { _id: scene._id, name: scene.name, dmOnline: true, alreadyJoined: false } : null,
   "players:getPlayerBookmarks": () => [{ ...bookmark, dmOnline: true }],
