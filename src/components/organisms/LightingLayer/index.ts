@@ -1,1 +1,0 @@
-export { LightingLayer } from "./LightingLayer";

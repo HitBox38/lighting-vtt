@@ -260,7 +260,7 @@ Otherwise that version shows tokens where they were up to 5 minutes earlier.
 ```
 src/
 ├── components/          # React components
-│   ├── LightingLayer.tsx    # Main lighting system component
+│   ├── organisms/LightingLayer/index.tsx    # Main lighting system component
 │   └── ...
 ├── hooks/              # Custom React hooks
 ├── stores/             # Zustand state stores

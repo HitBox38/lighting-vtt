@@ -31,6 +31,7 @@ export function useEffectDefinitions(
   playerId?: string | null,
 ): EffectDefinitionsResult {
   const { isLoading: authLoading } = useConvexAuth();
+  const guestToken = sceneId && playerId ? readGuestPlayerToken(sceneId, playerId) : undefined;
   const refs = useMemo(() => {
     const seen = new Set<string>();
     const out: Array<{ effectId: string; version: number }> = [];
@@ -47,11 +48,11 @@ export function useEffectDefinitions(
 
   const rows = useQuery(
     api.effects.getVersions,
-    refs.length === 0 || authLoading ? "skip" : {
+    refs.length === 0 || (authLoading && !guestToken) ? "skip" : {
       refs,
       sceneId: sceneId ? (sceneId as Id<"scenes">) : undefined,
       playerId: playerId ?? undefined,
-      guestToken: sceneId && playerId ? readGuestPlayerToken(sceneId, playerId) : undefined,
+      guestToken,
     },
   );
 

@@ -9,14 +9,14 @@ import { readGuestPlayerToken } from "@/lib/playerSession";
 type Result<T> = T | Error | undefined;
 
 /**
- * Wait for account authentication and attach only this tab's scoped guest proof.
+ * Wait for account authentication, unless this tab holds a guest proof for the scene: that is enough to read it.
  * Without a player link, `presets` is empty unless `withPresets` is set. Set it only until they are loaded:
  * it makes the server read the scene twice on every change.
  */
 export function useSceneQuery(sceneId: string | null | undefined, playerId?: string | null, withPresets = false) {
   const { isLoading } = useConvexAuth();
   const guestToken = sceneId && playerId ? readGuestPlayerToken(sceneId, playerId) : undefined;
-  const args = useMemo(() => sceneId && !isLoading
+  const args = useMemo(() => sceneId && (!isLoading || guestToken)
     ? { id: sceneId as Id<"scenes">, ...(playerId ? { playerId } : {}), ...(guestToken ? { guestToken } : {}) }
     : null, [sceneId, playerId, guestToken, isLoading]);
 
@@ -41,10 +41,12 @@ export function useSceneQuery(sceneId: string | null | undefined, playerId?: str
   const refused = scene instanceof Error || moves instanceof Error || presets instanceof Error;
   const wholeScene = useQuery(api.scenes.getById, args && refused ? args : "skip");
 
-  return useMemo(() => {
+  const found = useMemo(() => {
     if (scene instanceof Error || moves instanceof Error || presets instanceof Error) return wholeScene;
     if (withPresets && scene?.isCreator && !presets) return undefined;
     // Without the moves the positions may be old, and autosave would store those.
     return scene && (moves === undefined ? undefined : withTokenMoves(presets ? { ...scene, presets } : scene, moves));
   }, [scene, moves, presets, withPresets, wholeScene]);
+  // The proof can be out of date while the account still has access, so a refusal only counts once sign-in is known.
+  return isLoading && found === null ? undefined : found;
 }
