@@ -29,7 +29,7 @@ export function useCreateTokenForm() {
     setImageKey("");
   };
 
-  const { startUpload, isUploading } = useUploadThing("imageUploader", {
+  const { startUpload, isUploading, cancelUpload } = useUploadThing("imageUploader", {
     onClientUploadComplete: (result) => {
       const file = result?.[0];
       if (!file?.ufsUrl || !file?.key) {
@@ -75,6 +75,7 @@ export function useCreateTokenForm() {
   };
 
   const cleanupDraftUpload = async () => {
+    cancelUpload();
     if (!imageKey) return;
     try {
       await deleteUploadedFile(imageKey);

@@ -1,6 +1,7 @@
 import { ImageIcon, Loader2, Upload } from "lucide-react";
 import type { RefObject } from "react";
 
+import { FileImage } from "@/components/atoms/FileImage";
 import { Button } from "@/components/ui/button";
 import type { useCreateSceneForm } from "@/pages/LibraryPage/hooks/useCreateSceneForm";
 
@@ -24,11 +25,20 @@ export function MapImageField({ form, fileInputRef }: MapImageFieldProps) {
         type="file"
         accept="image/*"
         className="hidden"
+        disabled={form.isSubmitting}
         onChange={form.handleFileInputChange}
       />
-      {form.imageUrl ? (
+      {form.pickedFile ? (
         <div className="relative overflow-hidden rounded-md border">
-          <img src={form.imageUrl} alt="Uploaded map" className="h-32 w-full object-cover" />
+          <FileImage file={form.pickedFile} alt="Selected map" className="h-32 w-full object-cover" />
+          {form.isUploading ? (
+            <p
+              role="status"
+              className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-background/80 px-2 py-1 text-xs">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Uploading...
+            </p>
+          ) : null}
           <Button
             type="button"
             variant="destructive"
@@ -47,19 +57,10 @@ export function MapImageField({ form, fileInputRef }: MapImageFieldProps) {
             variant="outline"
             size="sm"
             className="gap-1.5"
-            disabled={form.isUploading || form.isSubmitting}
+            disabled={form.isSubmitting}
             onClick={() => fileInputRef.current?.click()}>
-            {form.isUploading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Uploading...
-              </>
-            ) : (
-              <>
-                <Upload className="h-4 w-4" />
-                Choose File
-              </>
-            )}
+            <Upload className="h-4 w-4" />
+            Choose File
           </Button>
           <p className="text-xs text-muted-foreground">PNG, JPG, or WebP up to 4MB</p>
         </div>
