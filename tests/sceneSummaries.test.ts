@@ -174,6 +174,30 @@ test("the list is right at every step of the backfill, which may stop and start 
   expect(await t.run((ctx) => ctx.db.query("sceneSummaries").collect())).toEqual(rows);
 });
 
+test("the list is right while token moves are saved next to the scene, and after the job writes them into it", async () => {
+  process.env.SPLIT_TOKEN_MOVES = "true";
+  try {
+    const { t, dm, list, unsummarized } = await setup();
+    const id = await dm.mutation(api.scenes.create, { creatorId: "dm", name: "Table", mapUrl: "map" });
+    const save = (x: number) => dm.mutation(api.scenes.update, {
+      id, creatorId: "dm", lights: [light], mirrors: [], tokenTemplates: [], tokens: [{ id: "hero", templateId: "template", x, y: 0 }],
+    });
+    await save(0);
+    await save(5);
+    expect(await list()).toEqual(["Table"]);
+    const moves = (await t.run((ctx) => ctx.db.query("tokenMoves").first()))!;
+    expect(moves.moved).toHaveLength(1);
+    // The job stores the time of the move, which can be long ago.
+    setSystemTime(Date.now() + 3 * HOUR);
+    await t.mutation(internal.scenes.foldMoves, { sceneId: id, startedAt: moves.startedAt });
+    expect((await t.run((ctx) => ctx.db.get(id)))!.tokens![0].x).toBe(5);
+    expect(await list()).toEqual(["Table"]);
+    expect(await unsummarized()).toEqual([]);
+  } finally {
+    delete process.env.SPLIT_TOKEN_MOVES;
+  }
+});
+
 /** Fields of a scene that its summary depends on. */
 const SHOWN = ["creatorId", "name", "mapUrl", "thumbnailUrl", "updatedAt", "lights", "presets"];
 const convexDir = resolve(import.meta.dir, "../convex");

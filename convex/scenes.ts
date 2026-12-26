@@ -2,7 +2,7 @@ import { canReadScene } from "./lib/sceneAuth";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, query, mutation } from "./_generated/server";
-import { repairTokenPositions } from "../shared/index";
+import { repairTokenPositions, withTokenMoves } from "../shared/index";
 import {
   effectInstanceValidator,
   lightValidator,
@@ -17,6 +17,7 @@ import { assertCreatorMatchesIdentity, getCurrentUserId, getCurrentUserIdOrNull 
 import { assertSceneEffectInstances } from "./lib/effectInstances";
 import { insertScene, listSceneSummaries, nextMark, patchScene, saveSceneSummary, setMark } from "./lib/sceneSummaries";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGTH, MAX_SCENE_NAME_LENGTH } from "./lib/spamProtection";
+import { findTokenMoves, keepUnseenMoves, nextUpdatedAt, onlyPositionsDiffer, saveTokenMoves, splitTokenMoves } from "./lib/tokenMoves";
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -56,11 +57,18 @@ export const getSummariesByCreatorId = query({
 
 /** Fetch the full scene for its creator, or the player view for a current authenticated player. */
 export const getById = query({
-  args: { id: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
+  args: {
+    id: v.id("scenes"),
+    playerId: v.optional(v.string()),
+    guestToken: v.optional(v.string()),
+    /** False when the caller also reads `players.getTokenMoves`, so a move does not send the scene again. */
+    positions: v.optional(v.literal(false)),
+  },
   returns: v.union(creatorSceneValidator, playerSceneValidator, v.null()),
   handler: async (ctx, args) => {
-    const scene = await ctx.db.get(args.id);
-    if (!scene || !await canReadScene(ctx, scene, args)) return null;
+    const stored = await ctx.db.get(args.id);
+    if (!stored || !await canReadScene(ctx, stored, args)) return null;
+    const scene = args.positions === false ? stored : withTokenMoves(stored, await findTokenMoves(ctx, args.id));
     return scene.creatorId === await getCurrentUserIdOrNull(ctx)
       ? { ...scene, isCreator: true as const }
       : toPlayerScene(scene);
@@ -131,6 +139,7 @@ export const setThumbnail = mutation({
 
 /**
  * Patch the lights and mirrors arrays on an existing scene.
+ * While `SPLIT_TOKEN_MOVES` is on and only token positions changed, only those are saved.
  * Only the scene's creator is allowed to perform this operation.
  */
 export const update = mutation({
@@ -155,18 +164,29 @@ export const update = mutation({
     }
     await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
+    const row = await findTokenMoves(ctx, args.id);
+    // Repair rather than refuse, so one bad token cannot block a DM's whole save.
+    const tokens = keepUnseenMoves(repairTokenPositions(args.tokens), row);
+    if (splitTokenMoves() && onlyPositionsDiffer(scene, { ...args, tokens })) {
+      const current = withTokenMoves(scene, row).tokens ?? [];
+      const moved = tokens.some(({ x, y }, index) => x !== current[index].x || y !== current[index].y);
+      if (moved) await saveTokenMoves(ctx, scene, row, tokens);
+      return null;
+    }
+
     const effects = await assertSceneEffectInstances(ctx, scene, args.effects ?? [], "a scene");
     const change = {
       lights: args.lights,
       mirrors: args.mirrors,
       effects,
       tokenTemplates: args.tokenTemplates,
-      // Repair rather than refuse, so one bad token cannot block a DM's whole save.
-      tokens: repairTokenPositions(args.tokens),
-      updatedAt: Date.now(),
+      tokens,
+      updatedAt: nextUpdatedAt(scene, row),
     };
     assertSceneSize(scene, change);
     await patchScene(ctx, scene, change);
+    // The scene has them now, and a token hidden just now must not stay readable there.
+    if (row?.moved.length) await ctx.db.patch(row._id, { moved: [] });
 
     return null;
   },
@@ -279,6 +299,23 @@ export const backfillSummaries = internalMutation({
     } else {
       await ctx.scheduler.runAfter(0, internal.scenes.backfillSummaries, { next: { cursor: continueCursor, creatorId, upTo } });
     }
+    return null;
+  },
+});
+
+/** Writes the token moves into the scene, so it is never more than a few minutes behind. */
+export const foldMoves = internalMutation({
+  args: { sceneId: v.id("scenes"), startedAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const row = await findTokenMoves(ctx, args.sceneId);
+    // Another write has already done it; moves made since then have their own job.
+    if (row?.startedAt !== args.startedAt || row.moved.length === 0) return null;
+    const scene = await ctx.db.get(args.sceneId);
+    if (!scene) return null;
+    const { tokens, updatedAt } = withTokenMoves(scene, row);
+    await patchScene(ctx, scene, { tokens, updatedAt });
+    await ctx.db.patch(row._id, { moved: [] });
     return null;
   },
 });

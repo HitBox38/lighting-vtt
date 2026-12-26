@@ -93,6 +93,10 @@ bun run build
 Bun is the package manager; commit `bun.lock` when updating dependencies. The
 `packageManager` field and the project Bun dependency track Bun 1.5.0.
 
+`react-native` is overridden with the empty package in `third_party/empty-package`,
+so a peer dependency cannot pull it into this web app. No current dependency
+requests it.
+
 `bun run build` uses TypeScript 7 (`tsc`). The `typescript` package name aliases
 `@typescript/typescript6` so ESLint and other compiler-API consumers use the
 compatible TypeScript 6 API. `@typescript/native` supplies TypeScript 7 without
@@ -260,6 +264,17 @@ libraries are correct but read whole scenes. If it stops halfway, run it again.
   pictures added in between are missing until then, so those cards load the full map.
 - **After editing scenes by hand** or importing them, run the command again. After deleting
   a scene by hand, also delete its `sceneSummaries` row, or the library keeps showing it.
+
+### Saving token moves separately
+
+With `SPLIT_TOKEN_MOVES=true` in a Convex deployment, token moves are stored next
+to the scene (`tokenMoves`), so a move no longer sends the whole scene to everyone
+at the table. A job writes them into the scene after 5 minutes. Without the
+variable, every move is written into the scene directly.
+
+It can be switched on and off at any time, also during a game. To deploy a version
+without `tokenMoves` after it was on, first remove the variable and wait 5 minutes.
+Otherwise that version shows tokens where they were up to 5 minutes earlier.
 
 ## Project Structure
 
