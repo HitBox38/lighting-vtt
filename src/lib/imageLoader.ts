@@ -1,8 +1,9 @@
-import { createTexture, extensions, getResolutionOfUrl, ImageSource, loadTextures } from "pixi.js";
+import { createTexture, extensions, getResolutionOfUrl, getTestContext, ImageSource, loadTextures, type Texture } from "pixi.js";
 import { decodeImage, isFirefox } from "@/utils/decodeImage";
+import { shrinkImage } from "@/utils/shrinkImage";
 
 /** Pixi's image loader. In Firefox, the same steps with a decoder that does not freeze the page. */
-export const imageLoader: typeof loadTextures = !isFirefox ? loadTextures : {
+const fullSizeLoader: typeof loadTextures = !isFirefox ? loadTextures : {
   ...loadTextures,
   async load(url, asset, loader) {
     const response = await fetch(url);
@@ -17,8 +18,34 @@ export const imageLoader: typeof loadTextures = !isFirefox ? loadTextures : {
   },
 };
 
-if (isFirefox) {
-  // Takes the place of Pixi's own, so loads by name and by file extension both find it.
-  extensions.remove(loadTextures);
-  extensions.add(imageLoader);
-}
+/** Also shrinks an image that is too large for this device's graphics, which would draw it black. */
+export const imageLoader: typeof loadTextures = {
+  ...fullSizeLoader,
+  async load(url, asset, loader) {
+    const texture = await fullSizeLoader.load!<Texture>(url, asset, loader);
+    const { source } = texture;
+    const longest = Math.max(source.pixelWidth, source.pixelHeight);
+    // WebGL 2 promises at least this much.
+    if (longest <= 2048) return texture;
+    // Pixi's own spare context: a new one could push the scene's context out.
+    const gl = getTestContext();
+    const limit = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+    // A lost context answers null.
+    if (!limit || longest <= limit) return texture;
+
+    const resource = await shrinkImage(source.resource, limit / longest);
+    const small = createTexture(new ImageSource({
+      ...asset?.data,
+      resource,
+      alphaMode: source.alphaMode,
+      resolution: resource.width / texture.width,
+    }), loader!, url);
+    // Exactly its old size in the scene: rounding to whole pixels would move everything by up to a pixel.
+    small.orig.copyFrom(texture.orig);
+    return small;
+  },
+};
+
+// Takes the place of Pixi's own, so loads by name and by file extension both find it.
+extensions.remove(loadTextures);
+extensions.add(imageLoader);
