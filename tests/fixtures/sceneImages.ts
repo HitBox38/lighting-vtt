@@ -139,6 +139,19 @@ const scenarios: Record<string, () => Promise<void>> = {
     await close(open("four"));
     assert.equal(goblin.destroyed, true, "later scenes do not hold it");
   },
+  "smaller copies of token images": async () => {
+    const one = open("one", ["goblin"]);
+    one.start();
+    const copy = await load(`${url("goblin")}#token`);
+    await close(one);
+    assert.equal(copy.destroyed, false, "the last scene stays whole");
+    for (const name of ["two", "three"]) {
+      const other = open(name);
+      other.start();
+      await close(other);
+    }
+    assert(copy.destroyed && copy.source.resource.closed);
+  },
   "load in flight": async () => {
     let arrive = () => {};
     network = new Promise((resolve) => { arrive = resolve; });

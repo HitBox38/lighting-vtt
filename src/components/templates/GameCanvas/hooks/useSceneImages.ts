@@ -58,7 +58,8 @@ export function useSceneImages(mapUrl: string) {
     canvases.add(images);
     images.add(mapUrl);
     const addTokenImages = ({ tokenTemplates }: { tokenTemplates: { imageUrl: string }[] }) => {
-      for (const template of tokenTemplates) images.add(template.imageUrl);
+      // Pixi keeps images by URL. Token images may be loaded as a smaller copy under "#token".
+      for (const { imageUrl } of tokenTemplates) images.add(imageUrl).add(`${imageUrl}#token`);
     };
     // Also when these are still the previous scene's tokens: the token layer can already be drawing them.
     addTokenImages(useTokenStore.getState());

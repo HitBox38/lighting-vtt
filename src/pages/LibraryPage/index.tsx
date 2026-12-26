@@ -27,7 +27,7 @@ export function LibraryPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS });
   const form = useCreateSceneForm(user?.id);
-  const scenes = useQuery(api.scenes.getByCreatorId, isAuthenticated && user?.id ? { creatorId: user.id } : "skip");
+  const scenes = useQuery(api.scenes.getSummariesByCreatorId, isAuthenticated && user?.id ? { creatorId: user.id } : "skip");
   const filteredScenes = filterAndSortScenes(scenes, searchQuery, filters, sortBy);
   const isFiltered = searchQuery.trim() !== "" || filters.hasLights || filters.hasPresets;
   const totalSceneCount = scenes?.length ?? 0;

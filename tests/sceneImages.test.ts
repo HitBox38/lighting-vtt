@@ -8,6 +8,7 @@ for (const scenario of [
   "at most one closed scene over the limit",
   "straight to another scene",
   "previous scene's tokens at first",
+  "smaller copies of token images",
   "load in flight",
   "failed load",
   "strict mode",
