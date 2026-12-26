@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EffectPreview } from "./EffectPreview";
+import { EffectPreview } from ".";
 import { defaultParamValues, type EffectDefinition } from "@shared/effects";
 import type { EffectBackend } from "@/lib/effects/shaderContract";
 

@@ -20,7 +20,7 @@ export function useThumbnailBackfill(sceneId: string | null, mapTexture: Texture
   const backfill = useEffectEvent((id: string, map: Texture) => {
     if (attempted.has(id)) return;
     attempted.add(id);
-    void storeThumbnail(id as Id<"scenes">, uploadThumbnail(map.source.resource, getToken));
+    void storeThumbnail(id as Id<"scenes">, uploadThumbnail(map.source.resource, getToken, map));
   });
 
   useEffect(() => {
