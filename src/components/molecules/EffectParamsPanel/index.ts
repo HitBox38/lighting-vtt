@@ -1,1 +1,0 @@
-export { EffectParamsPanel } from "./EffectParamsPanel";

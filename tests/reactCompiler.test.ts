@@ -6,16 +6,16 @@ import { resolve } from "node:path";
 // The compiler skips a component it cannot handle without failing the build, so
 // an incompatible Babel version costs memoization and nothing else reports it.
 const HOT_COMPONENTS = [
-  "components/templates/GameCanvas/GameCanvas.tsx",
-  "components/organisms/EffectLayer/EffectLayer.tsx",
-  "components/organisms/LightingLayer/LightingLayer.tsx",
-  "components/organisms/MirrorLayer/MirrorLayer.tsx",
-  "components/organisms/TokenLayer/TokenLayer.tsx",
+  "components/templates/GameCanvas/index.tsx",
+  "components/organisms/EffectLayer/index.tsx",
+  "components/organisms/LightingLayer/index.tsx",
+  "components/organisms/MirrorLayer/index.tsx",
+  "components/organisms/TokenLayer/index.tsx",
 ];
 
 test.each(HOT_COMPONENTS)("React Compiler memoizes %s", async (file) => {
   const filename = resolve(import.meta.dir, "../src", file);
-  const name = file.split("/").at(-1)!.replace(".tsx", "");
+  const name = file.split("/").at(-2)!;
   const events: Array<{ kind: string; fnName?: string | null }> = [];
   transformSync(await Bun.file(filename).text(), {
     filename,
