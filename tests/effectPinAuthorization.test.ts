@@ -25,7 +25,7 @@ async function setup(visibility: "public" | "private" | "hidden" = "private") {
       visibility, latestVersion: 2, createdAt: 1, updatedAt: 1,
     });
     for (const version of [1, 2]) {
-      await ctx.db.insert("effectVersions", { ...definition, effectId: id, version, createdAt: 1 });
+      await ctx.db.insert("effectVersions", { ...definition, effectId: id, version, createdAt: 1, releasedAt: 1 });
     }
     return id;
   });

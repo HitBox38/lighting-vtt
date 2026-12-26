@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CatalogBoundary } from "../src/components/molecules/CatalogBoundary/CatalogBoundary";
+import { CatalogBoundary } from "../src/components/molecules/CatalogBoundary";
 
 const render = (failed: boolean, message?: string) => {
   const boundary = new CatalogBoundary({ children: createElement("ul", null, "Effects"), message });

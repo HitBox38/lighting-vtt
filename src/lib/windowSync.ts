@@ -12,9 +12,14 @@ export interface SyncState {
   activePresetId: string | null;
 }
 
+/** Every scene tab in the browser shares one channel, so each state says which scene it shows. */
+export interface SceneSyncState extends SyncState {
+  sceneId: string | null;
+}
+
 export interface SyncMessage {
-  type: "state-update" | "request-state" | "state-response";
-  state?: SyncState;
+  type: "state-update";
+  state: SceneSyncState;
 }
 
 let channel: BroadcastChannel | null = null;
@@ -29,7 +34,7 @@ function getChannel(): BroadcastChannel {
 /**
  * Broadcast state changes to other windows (GM only)
  */
-export function broadcastState(state: SyncState): void {
+export function broadcastState(state: SceneSyncState): void {
   const message: SyncMessage = {
     type: "state-update",
     state,
@@ -40,48 +45,13 @@ export function broadcastState(state: SyncState): void {
 /**
  * Subscribe to state updates from GM window (player windows only)
  */
-export function subscribeToStateUpdates(callback: (state: SyncState) => void): () => void {
+export function subscribeToStateUpdates(callback: (state: SceneSyncState) => void): () => void {
   const ch = getChannel();
 
   const handleMessage = (event: MessageEvent<SyncMessage>) => {
-    if (event.data.type === "state-update" || event.data.type === "state-response") {
-      if (event.data.state) {
-        callback(event.data.state);
-      }
-    }
-  };
-
-  ch.addEventListener("message", handleMessage);
-
-  return () => {
-    ch.removeEventListener("message", handleMessage);
-  };
-}
-
-/**
- * Request current state from GM window (player windows only)
- */
-export function requestState(): void {
-  const message: SyncMessage = {
-    type: "request-state",
-  };
-  getChannel().postMessage(message);
-}
-
-/**
- * Subscribe to state requests and respond with current state (GM only)
- */
-export function subscribeToStateRequests(getCurrentState: () => SyncState): () => void {
-  const ch = getChannel();
-
-  const handleMessage = (event: MessageEvent<SyncMessage>) => {
-    if (event.data.type === "request-state") {
-      const currentState = getCurrentState();
-      const response: SyncMessage = {
-        type: "state-response",
-        state: currentState,
-      };
-      ch.postMessage(response);
+    // Tabs still running an older version also post requests, which carry no state.
+    if (event.data.type === "state-update") {
+      callback(event.data.state);
     }
   };
 
