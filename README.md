@@ -266,7 +266,7 @@ libraries are correct but read whole scenes. If it stops halfway, run it again.
 ```
 src/
 ├── components/          # React components
-│   ├── LightingLayer.tsx    # Main lighting system component
+│   ├── organisms/LightingLayer/index.tsx    # Main lighting system component
 │   └── ...
 ├── hooks/              # Custom React hooks
 ├── stores/             # Zustand state stores

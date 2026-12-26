@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { LandingAction } from "./LandingAction";
-import { PublicFooter } from "@/components/organisms/PublicFooter/PublicFooter";
+import { PublicFooter } from "@/components/organisms/PublicFooter";
 
 const faqs = [
   [
