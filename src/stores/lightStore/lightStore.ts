@@ -17,6 +17,7 @@ import {
 
 import { cloneSerializable } from "@/lib/clone";
 import { createId } from "@/lib/createId";
+import { keepUnchanged } from "@/lib/keepUnchanged";
 import {
   buildEffect,
   buildLight,
@@ -234,14 +235,15 @@ export const useLightStore = create<LightStoreState>()(
       );
     },
     _applySyncedState: (syncedState) => {
-      set({
-        lights: syncedState.lights,
-        mirrors: syncedState.mirrors,
-        effects: sanitizeEffectInstances(syncedState.effects ?? [], (index, reason) => {
-          console.warn(`[lightStore] dropped synced effect #${index}: ${reason}`);
-        }),
-        activePresetId: syncedState.activePresetId,
+      const effects = sanitizeEffectInstances(syncedState.effects ?? [], (index, reason) => {
+        console.warn(`[lightStore] dropped synced effect #${index}: ${reason}`);
       });
+      set((state) => ({
+        lights: keepUnchanged(state.lights, syncedState.lights),
+        mirrors: keepUnchanged(state.mirrors, syncedState.mirrors),
+        effects: keepUnchanged(state.effects, effects),
+        activePresetId: syncedState.activePresetId,
+      }));
       useTokenStore.getState().applySyncedTokens(
         syncedState.tokenTemplates,
         repairTokenPositions(syncedState.tokens),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Assets, Texture as PixiTexture } from "pixi.js";
+import "@/lib/imageLoader";
 
 export function useMapTexture(mapUrl: string) {
   const [result, setResult] = useState<{ url: string; texture: PixiTexture | null; failed: boolean } | null>(null);
