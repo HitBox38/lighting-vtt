@@ -60,3 +60,24 @@ test('reject unsafe or stale requests before deploying', async () => {
   await assert.rejects(preview(args, () => ++reads === 1 ? pr : { ...pr, isDraft: true }, api))
   assert.equal(posts.length, 0)
 })
+
+test('tell the caller to retry when GitHub is computing mergeability', async () => {
+  const { api, posts } = fixture()
+  await assert.rejects(preview(args, () => ({ ...pr, mergeable: 'UNKNOWN' }), api), /Retry shortly/)
+  assert.equal(posts.length, 0)
+})
+
+test('gate on legacy CI too, including changes during preflight, but allow a Vercel retry', async () => {
+  const { api, posts } = fixture()
+  const withStatus = (context, state) => ({
+    ...pr, statusCheckRollup: [...pr.statusCheckRollup, { __typename: 'StatusContext', context, state }],
+  })
+  for (const state of ['FAILURE', 'PENDING', 'ERROR']) {
+    await assert.rejects(preview(args, () => withStatus('React Doctor', state), api), /passing CI/)
+  }
+  let reads = 0
+  await assert.rejects(preview(args, () => ++reads === 1 ? pr : withStatus('lint', 'PENDING'), api), /passing CI/)
+  assert.equal(posts.length, 0)
+  await preview(args, () => withStatus('Vercel', 'FAILURE'), api)
+  assert.equal(posts.length, 1)
+})

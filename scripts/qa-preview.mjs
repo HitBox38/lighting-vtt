@@ -34,6 +34,25 @@ async function vercel(path, query, body) {
   return res.json()
 }
 
+function requireReady(pr) {
+  if (pr.mergeable === 'UNKNOWN') {
+    throw new Error('GitHub is still computing mergeability. Retry shortly.')
+  }
+  if (pr.state !== 'OPEN' || pr.isDraft || pr.isCrossRepository || !pr.headRefName ||
+      releaseBranches.includes(pr.headRefName) || pr.mergeable !== 'MERGEABLE') {
+    throw new Error('Requires an open, ready, mergeable PR from a local feature branch.')
+  }
+  // The Vercel status is the output of this request. A previous failed preview
+  // must not block a retry. Require at least one successful Actions check.
+  const runs = pr.statusCheckRollup.filter(c => c.__typename === 'CheckRun')
+  const legacy = pr.statusCheckRollup.filter(c => c.__typename === 'StatusContext' && c.context !== 'Vercel')
+  if (!runs.some(c => c.conclusion === 'SUCCESS') ||
+      runs.some(c => !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion)) ||
+      legacy.some(c => c.state !== 'SUCCESS')) {
+    throw new Error('Wait for passing CI before requesting QA.')
+  }
+}
+
 export async function preview(args, readPR = getPR, api = vercel) {
   const [number, flag, approved] = args
   if (!/^[1-9]\d*$/.test(number) || !(args.length === 1 ||
@@ -41,18 +60,10 @@ export async function preview(args, readPR = getPR, api = vercel) {
     throw new Error('Usage: node scripts/qa-preview.mjs PR [--deploy FULL_SHA]')
   }
   const pr = readPR(number)
+  requireReady(pr)
   const ref = pr.headRefName
   const sha = pr.headRefOid
-  if (pr.state !== 'OPEN' || pr.isDraft || pr.isCrossRepository || !ref ||
-      releaseBranches.includes(ref) || pr.mergeable !== 'MERGEABLE') {
-    throw new Error('Requires an open, ready, mergeable PR from a local feature branch.')
-  }
   if (approved && approved !== sha) throw new Error('Head changed. Review the new SHA first.')
-  const checks = pr.statusCheckRollup.filter(c => c.__typename === 'CheckRun')
-  if (!checks.length || checks.some(c => !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion))
-      || !checks.some(c => c.conclusion === 'SUCCESS')) {
-    throw new Error('Wait for passing CI before requesting QA.')
-  }
   const project = await api('/v9/projects/' + name)
   const link = project.link
   if (link?.type !== 'github' || link.org?.toLowerCase() !== 'hitbox38' ||
@@ -66,8 +77,8 @@ export async function preview(args, readPR = getPR, api = vercel) {
   if (existing) return existing.url || existing.uid || existing.id
   if (!approved) return 'Ready for QA. To deploy this commit: node scripts/qa-preview.mjs ' + number + ' --deploy ' + sha
   const current = readPR(number)
-  if (current.headRefOid !== sha || current.headRefName !== ref || current.state !== 'OPEN'
-      || current.isDraft || current.isCrossRepository || current.mergeable !== 'MERGEABLE') {
+  requireReady(current)
+  if (current.headRefOid !== sha || current.headRefName !== ref) {
     throw new Error('PR changed during preflight. Recheck before deploying.')
   }
   // Omitting target requests a preview. Never inherit a previous production target.
