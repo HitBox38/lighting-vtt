@@ -2,52 +2,58 @@ import { useEffect, useState } from "react";
 import { Assets, Texture as PixiTexture } from "pixi.js";
 import type { TokenTemplate } from "@shared/index";
 
+const MAX_RETRY_DELAY = 60_000;
+
 export function useTokenTextures(templates: TokenTemplate[]) {
-  const [textures, setTextures] = useState<Record<string, PixiTexture>>({});
+  const [texturesByUrl, setTexturesByUrl] = useState<Record<string, PixiTexture>>({});
+  // The player window gets a new templates array with every message, so compare the URLs themselves.
+  const urls = JSON.stringify([...new Set(templates.map((template) => template.imageUrl))]);
 
   useEffect(() => {
     let cancelled = false;
-    const missing = templates.filter((template) => !textures[template.id]);
-    if (!missing.length) {
-      return;
-    }
+    const retries = new Map<string, ReturnType<typeof setTimeout>>();
 
-    void (async () => {
-      const loadedEntries = await Promise.all(
-        missing.map(async (template) => {
-          try {
-            const texture = await Assets.load({
-              src: template.imageUrl,
-              parser: "loadTextures",
-            });
-            return [template.id, texture] as const;
-          } catch (error) {
-            console.error("Failed to load token texture:", error);
-            return null;
-          }
-        }),
-      );
-
-      if (cancelled) {
-        return;
-      }
-
-      const loaded: Record<string, PixiTexture> = {};
-      for (const entry of loadedEntries) {
-        if (entry) {
-          loaded[entry[0]] = entry[1];
+    // Pixi shares one request between loads of the same URL, and keeps loaded images but not failed ones.
+    const load = async (url: string, attempt = 0) => {
+      retries.delete(url);
+      try {
+        const texture = await Assets.load<PixiTexture>({ src: url, parser: "loadTextures" });
+        if (!cancelled) {
+          setTexturesByUrl((prev) => (prev[url] === texture ? prev : { ...prev, [url]: texture }));
         }
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        console.error("Failed to load token texture:", error);
+        const delay = Math.min(1000 * 2 ** attempt, MAX_RETRY_DELAY);
+        retries.set(url, setTimeout(() => void load(url, attempt + 1), delay));
       }
-      if (Object.keys(loaded).length === 0) {
-        return;
+    };
+    const retryNow = () => {
+      for (const [url, timer] of retries) {
+        clearTimeout(timer);
+        void load(url);
       }
-      setTextures((prev) => ({ ...prev, ...loaded }));
-    })();
+    };
+
+    for (const url of JSON.parse(urls) as string[]) {
+      void load(url);
+    }
+    window.addEventListener("online", retryNow);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("online", retryNow);
+      retries.forEach((timer) => clearTimeout(timer));
     };
-  }, [templates, textures]);
+  }, [urls]);
 
+  const textures: Record<string, PixiTexture> = {};
+  for (const { id, imageUrl } of templates) {
+    if (texturesByUrl[imageUrl]) {
+      textures[id] = texturesByUrl[imageUrl];
+    }
+  }
   return textures;
 }
