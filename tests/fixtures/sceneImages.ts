@@ -33,7 +33,8 @@ extensions.add({
 });
 await Assets.init({ skipDetections: true });
 const load = (url: string) => Assets.load<Texture>(url);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+/** Lets the clean-up run: it takes a few timers in a row. Counting them, unlike a fixed time, also works on a stalled machine. */
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve)); };
 
 const { useSceneImages: sceneImages } = await import("../../src/components/templates/GameCanvas/hooks/useSceneImages");
 const { useLightStore } = await import("../../src/stores/lightStore/lightStore");
