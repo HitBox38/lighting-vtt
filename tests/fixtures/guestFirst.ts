@@ -13,14 +13,18 @@ Object.assign(globalThis, { sessionStorage: {
 let isLoading = true;
 let answers: Record<string, unknown> = {};
 let asked: Record<string, unknown> = {};
+type Query = Parameters<typeof getFunctionName>[0];
+const ask = (query: Query, args: unknown) => {
+  if (args === "skip") return undefined;
+  const name = getFunctionName(query);
+  asked[name] = args;
+  return answers[name];
+};
 mock.module("convex/react", () => ({
   useConvexAuth: () => ({ isLoading, isAuthenticated: false }),
-  useQuery: (query: Parameters<typeof getFunctionName>[0], args: unknown) => {
-    if (args === "skip") return undefined;
-    const name = getFunctionName(query);
-    asked[name] = args;
-    return answers[name];
-  },
+  useQuery: ask,
+  useQueries: (queries: Record<string, { query: Query; args: unknown }>) =>
+    Object.fromEntries(Object.entries(queries).map(([key, { query, args }]) => [key, ask(query, args)])),
 }));
 
 const { act, createElement } = await import("react");
@@ -50,11 +54,12 @@ const show = async (playerId: string | null, signInLoading: boolean) => {
 const guestToken = "a".repeat(64);
 saveGuestPlayerToken("scene", "guest", guestToken);
 const found = { name: "Cave" };
-answers = { "scenes:getById": found };
+answers = { "scenes:getById": found, "players:getTokenMoves": null };
 
 await show("guest", true);
 assert.deepEqual(asked, {
-  "scenes:getById": { id: "scene", playerId: "guest", guestToken },
+  "scenes:getById": { id: "scene", playerId: "guest", guestToken, positions: false },
+  "players:getTokenMoves": { sceneId: "scene", playerId: "guest", guestToken },
   "players:getDmLastSeen": { sceneId: "scene", playerId: "guest", guestToken },
   "effects:getVersions": { refs: [{ effectId: "effect", version: 1 }], sceneId: "scene", playerId: "guest", guestToken },
 }, "a guest does not wait for sign-in");
