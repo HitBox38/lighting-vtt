@@ -15,7 +15,6 @@ console.warn = () => {};
 const { useLightStore } = await import("../../src/stores/lightStore/lightStore");
 const { useTokenStore } = await import("../../src/stores/tokenStore/tokenStore");
 console.warn = warn;
-useLightStore.setState({ sceneId: "s" });
 
 const light = (id: string) => ({ id, type: "radial" as const, x: 1, y: 2, radius: 300, color: "#ffffff", intensity: 1, locked: false, hidden: false });
 const mirror = (id: string) => ({ id, x1: 0, y1: 0, x2: 9, y2: 9, locked: false, fixedWidth: false, hidden: false });
@@ -46,6 +45,11 @@ const kept = (after: ReturnType<typeof read>, before: ReturnType<typeof read>) =
   Object.fromEntries(Object.entries(after).map(([key, value]) => [key, value === before[key as keyof typeof before]]));
 // Templates are always replaced, which is what retries token images that failed to load.
 const all = { lights: true, mirrors: true, effects: true, tokenTemplates: false, tokens: true };
+
+// Before the scene loads neither side has an id, which must not count as the same scene.
+receive({ data: structuredClone({ type: "state-update", state: { ...gm, sceneId: null } }) });
+assert.deepEqual(read().lights, [], "a message without a scene is ignored before this window's scene loads");
+useLightStore.setState({ sceneId: "s" });
 
 let before = sync();
 assert.deepEqual(kept(sync(), before), all, "an identical message changes nothing");
