@@ -52,17 +52,18 @@ test("saving and publishing WGSL-only effects preserves immutable version source
   const created = await handler<{ definition: typeof first }, { effectId: Id<"effects">; version: number }>(createEffect)(ctx, { definition: first });
   expect(created.version).toBe(1);
   const version1 = [...rows.values()].find((row) => row.version === 1)!;
-  const beforePublish = structuredClone(version1);
+  // Releasing records when it happened; everything the author wrote stays as saved.
+  const afterPublish = { ...structuredClone(version1), releasedAt: expect.any(Number) };
 
-  await handler<{ effectId: Id<"effects"> }, null>(publishEffect)(ctx, { effectId: created.effectId });
+  await handler<{ effectId: Id<"effects">; version: number }, null>(publishEffect)(ctx, { effectId: created.effectId, version: 1 });
   expect(rows.get(created.effectId)?.visibility).toBe("public");
   expect(patches.at(-1)?.fields).toMatchObject({ visibility: "public", publishedVersion: 1, updatedAt: expect.any(Number) });
-  expect(rows.get(version1._id as string)).toEqual(beforePublish);
+  expect(rows.get(version1._id as string)).toEqual(afterPublish);
   expect([...rows.values()].filter((row) => row.version)).toHaveLength(1);
 
   const second = { ...first, wgsl: `${first.wgsl}\n// new authored version`, glsl: EFFECT_STARTERS[0].glsl };
   await handler<{ effectId: Id<"effects">; definition: typeof second }, { version: number }>(saveVersion)(ctx, { effectId: created.effectId, definition: second });
-  expect(rows.get(version1._id as string)).toEqual(beforePublish);
+  expect(rows.get(version1._id as string)).toEqual(afterPublish);
   const version2 = [...rows.values()].find((row) => row.version === 2)!;
   const loaded = versionDocToDefinition(version2 as unknown as Doc<"effectVersions">);
   expect(toDefinition(draftFromDefinition(loaded))).toEqual(second);
