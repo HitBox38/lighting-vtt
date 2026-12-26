@@ -75,7 +75,7 @@ test("scene pins cannot bypass scene access when fetching private effect source"
       authorId: "dm", name: definition.name, description: definition.description,
       kind: definition.kind, visibility: "private", latestVersion: 1, createdAt: 1, updatedAt: 1,
     });
-    await ctx.db.insert("effectVersions", { ...definition, effectId, version: 1, createdAt: 1 });
+    await ctx.db.insert("effectVersions", { ...definition, effectId, version: 1, createdAt: 1, releasedAt: 1 });
     await ctx.db.patch(sceneId, { effects: [{ id: "pin", effectId, version: 1, x: 0, y: 0, radius: 100, rotation: 0, params: {} }] });
     return effectId;
   });
