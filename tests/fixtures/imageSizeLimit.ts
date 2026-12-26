@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { Assets, DOMAdapter, ImageSource, loadTextures, Texture } from "pixi.js";
+
+// Separate process: importing the loader replaces Pixi's own for good.
+let graphicsLimit: number | null = 4096;
+DOMAdapter.get().createCanvas = (() => ({
+  getContext: () => ({ MAX_TEXTURE_SIZE: 3379, getParameter: () => graphicsLimit, isContextLost: () => false }),
+})) as never;
+DOMAdapter.get().getBaseUrl = () => "https://files.invalid/";
+
+let size = [0, 0];
+let decoded!: Texture;
+loadTextures.load = (async (url: string) => {
+  const resource = { width: size[0], height: size[1] } as ImageBitmap;
+  decoded = new Texture({ source: new ImageSource({ resource, resolution: url.includes("@2x") ? 2 : 1 }) });
+  return decoded;
+}) as never;
+
+let broken = false;
+let workers = 0;
+globalThis.Worker = class {
+  onmessage!: (event: unknown) => void;
+  onerror!: () => void;
+  constructor() { workers++; }
+  terminate() { workers--; }
+  postMessage({ resizeWidth, resizeHeight }: { resizeWidth: number; resizeHeight: number }) {
+    queueMicrotask(() => {
+      if (broken) this.onerror();
+      else this.onmessage({ data: { small: { width: resizeWidth, height: resizeHeight } } });
+    });
+  }
+} as never;
+
+await import("../../src/lib/imageLoader");
+await Assets.init({ skipDetections: true });
+const load = (width: number, height: number, name = `${width}x${height}.webp`) => {
+  size = [width, height];
+  return Assets.load<Texture>(`https://files.invalid/${name}`);
+};
+const pixels = ({ source }: Texture) => [source.pixelWidth, source.pixelHeight];
+
+for (const [width, height] of [[4096, 4096], [4096, 100]]) assert.equal(await load(width, height), decoded);
+
+for (const [width, height, ...expected] of [[8192, 8192, 4096, 4096], [8192, 5461, 4096, 2731], [3001, 8191, 1501, 4096], [9000, 1, 4096, 1]]) {
+  const map = await load(width, height);
+  assert.deepEqual(pixels(map), expected);
+  assert.deepEqual([map.width, map.height], [width, height]);
+  assert.equal(map.source.resolution, expected[0] / width);
+  assert.deepEqual([map.uvs.x2, map.uvs.y2], [1, 1]);
+}
+const sharp = await load(8192, 4096, "map@2x.webp");
+assert.deepEqual([sharp.width, sharp.height, ...pixels(sharp)], [4096, 2048, 4096, 2048]);
+assert.equal(workers, 0);
+
+// A lost graphics context does not know its limit.
+graphicsLimit = null;
+assert.equal(await load(8192, 8192, "lost.webp"), decoded);
+graphicsLimit = 4096;
+
+// Unloading still finds it under its own URL.
+await Assets.unload("https://files.invalid/map@2x.webp");
+assert.ok(sharp.destroyed);
+
+broken = true;
+await assert.rejects(load(8192, 8192, "broken.webp"), /could not be resized/);
+assert.equal(workers, 0);
+
+console.log("image size limit verified");
+process.exit(0);
