@@ -8,7 +8,11 @@ Use a trusted checkout with Node.js, authenticated GitHub CLI and a local VERCEL
 
     node scripts/qa-preview.mjs 42
 
-The command returns an existing preview, or prints a second command with the full reviewed commit SHA. Run the printed command only when ready for QA. It refuses drafts, forks, conflicts, stale approvals and incomplete or failed CI. The Vercel Git integration builds the selected GitHub commit with preview settings and its usual Convex backend. No local files are uploaded.
+The command returns an existing preview or prints a second command with the full commit SHA. Run the printed command only when ready for QA. The helper rejects a stale SHA if the PR head has changed. It does not check GitHub review approvals.
+
+Drafts, forks, conflicts and release branches are ineligible. Wait for the GitHub Actions checks and legacy commit statuses to pass. A previous Vercel status is excluded so a failed preview can be retried. If GitHub is still computing mergeability, retry shortly.
+
+Vercel builds the selected GitHub commit with preview settings and its usual Convex backend. No local files are uploaded.
 
 After a new push, request the new SHA explicitly. If Vercel reports a quota limit, stop and give release builds priority when capacity returns. To run the helper tests offline, use node --test scripts/qa-preview.test.mjs.
 
