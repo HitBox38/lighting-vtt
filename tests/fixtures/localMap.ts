@@ -53,7 +53,7 @@ mock.module("../../src/utils/compressImage", () => ({
 const container = createTestContainer("/");
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { loadTextures } = await import("pixi.js");
+const { loadTextures, Texture } = await import("pixi.js");
 const { useMapUpload } = await import("../../src/utils/uploadthing");
 const { takeUploadedMap, rememberUploadedMap } = await import("../../src/utils/uploadedMap");
 const { mapLoader } = await import("../../src/components/templates/GameCanvas/mapLoader");
@@ -139,7 +139,7 @@ let made = 0;
 URL.createObjectURL = () => { const url = `blob:${++made}`; live.add(url); return url; };
 URL.revokeObjectURL = (url) => { live.delete(url); };
 const loaded: string[] = [];
-const pixi = spyOn(loadTextures, "load").mockImplementation((async (url: string) => { loaded.push(url); return url; }) as never);
+const pixi = spyOn(loadTextures, "load").mockImplementation((async (url: string) => { loaded.push(url); return Texture.EMPTY; }) as never);
 const open = (name: string) => mapLoader.load(address(name), undefined, undefined);
 rememberUploadedMap(address("map"), image("map"));
 await open("map");
