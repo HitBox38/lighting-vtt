@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowDown, Pause, Play, RotateCcw } from "lucide-react";
 import { usePostHog } from "@posthog/react";
 import { ANALYTICS_EVENTS } from "@/lib/analytics";
+import { restWhenIdle } from "./restWhenIdle";
 import { gate, illuminate, start, type Point } from "./ruins";
 
 const signs = [
@@ -111,12 +112,21 @@ export function Encounter({ onPortalChange }: { onPortalChange(open: boolean): v
       lights.paintMap(open);
       lights.paintTorch(position, open);
       area.dataset.ready = "";
+      stayAwake();
     }
 
     const observer = new ResizeObserver(resize);
     observer.observe(area);
+    let onScreen = true;
+    let resting = false;
+    const updatePaused = () => area.toggleAttribute("data-paused", !onScreen || resting);
+    const stayAwake = restWhenIdle(rest => {
+      resting = rest;
+      updatePaused();
+    }, signal);
     const visibility = new IntersectionObserver(([entry]) => {
-      area.toggleAttribute("data-paused", !entry.isIntersecting);
+      onScreen = entry.isIntersecting;
+      updatePaused();
     });
     visibility.observe(area);
     resize();

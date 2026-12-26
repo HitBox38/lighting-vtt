@@ -3,7 +3,8 @@ import { convexTest } from "convex-test";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import schema from "../convex/schema";
-import { api, internal } from "../convex/_generated/api";
+import { componentRoot } from "./helpers/componentRoot";
+import { api } from "../convex/_generated/api";
 import { EFFECT_STARTERS } from "../shared/effectStarters";
 import { assertSceneEffectInstances } from "../convex/lib/effectInstances";
 import type { Id } from "../convex/_generated/dataModel";
@@ -15,14 +16,14 @@ const modules = {
 };
 let clock: ReturnType<typeof spyOn>;
 let now = 1_800_000_000_000;
-beforeEach(() => { process.env.EFFECT_VERSION_RELEASES_ENABLED = "true"; now = 1_800_000_000_000; clock = spyOn(Date, "now").mockImplementation(() => now); });
-afterEach(() => { clock.mockRestore(); delete process.env.EFFECT_VERSION_RELEASES_ENABLED; delete process.env.EFFECT_ADMIN_USER_IDS; });
+beforeEach(() => { now = 1_800_000_000_000; clock = spyOn(Date, "now").mockImplementation(() => now); });
+afterEach(() => { clock.mockRestore(); delete process.env.EFFECT_ADMIN_USER_IDS; });
 // convex-test advances transaction time past the last commit, so a frozen clock can drift by 1 ms.
 const expectWithinMs = (actual: number | null | undefined, expected: number) =>
   expect(Math.abs((actual ?? NaN) - expected)).toBeLessThanOrEqual(1.001);
 async function setup() {
   const t = convexTest(schema, modules);
-  const root = join(import.meta.dir, "../node_modules/@convex-dev/rate-limiter/src/component");
+  const root = componentRoot("rate-limiter");
   const componentModules = Object.fromEntries([...new Bun.Glob("**/*.ts").scanSync(root)].filter(p => !p.endsWith(".d.ts")).map(p => ["./component/" + p, () => import(pathToFileURL(join(root, p)).href)]));
   t.registerComponent("rateLimiter", (await import(pathToFileURL(join(root, "schema.ts")).href)).default, componentModules);
   const author = t.withIdentity({ subject: "author", name: "Author" });
@@ -156,33 +157,4 @@ test("private working versions cannot be pinned or read through another GM's sce
   await t.run(ctx => ctx.db.patch(effectId, { visibility: "hidden" }));
   expect(await other.query(api.effects.getVersions, { refs: [{ effectId, version: 2 }], sceneId })).toEqual([]);
   expect(await author.query(api.effects.getVersion, { effectId, version: 2 })).not.toBeNull();
-});
-
-test("bounded backfill preserves legacy public versions without releasing private effects", async () => {
-  const { t, author, create } = await setup();
-  delete process.env.EFFECT_VERSION_RELEASES_ENABLED;
-  const effectId = await create();
-  const privateId = await create("Private");
-  await author.mutation(api.effects.publishEffect, { effectId });
-  await author.mutation(api.effects.saveVersion, { effectId, definition: EFFECT_STARTERS[0] });
-  await t.mutation(internal.effects.backfillReleases, {});
-  await t.mutation(internal.effects.backfillVersionReleases, {});
-  process.env.EFFECT_VERSION_RELEASES_ENABLED = "true";
-  expect(await t.query(api.effects.listVersions, { effectId })).toHaveLength(2);
-  expect(await t.query(api.effects.getVersion, { effectId: privateId, version: 1 })).toBeNull();
-  await author.mutation(api.effects.saveVersion, { effectId, definition: EFFECT_STARTERS[0] });
-  expect(await t.query(api.effects.getVersion, { effectId, version: 3 })).toBeNull();
-});
-
-test("disabling the rollout flag after activation never exposes working versions", async () => {
-  const { t, author, create } = await setup();
-  const effectId = await create();
-  await author.mutation(api.effects.publishEffect, { effectId, version: 1 });
-  await author.mutation(api.effects.saveVersion, { effectId, definition: { ...EFFECT_STARTERS[0], name: "Private working copy" } });
-  delete process.env.EFFECT_VERSION_RELEASES_ENABLED;
-  expect(await t.query(api.effects.releasePolicy, {})).toEqual({ enabled: true });
-  expect(await t.query(api.effects.getVersion, { effectId, version: 2 })).toBeNull();
-  expect(await t.query(api.effects.getEffect, { effectId })).toHaveProperty("name", "Released ember");
-  await author.mutation(api.effects.saveVersion, { effectId, definition: EFFECT_STARTERS[0] });
-  expect(await t.query(api.effects.getVersion, { effectId, version: 3 })).toBeNull();
 });

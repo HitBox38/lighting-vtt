@@ -2,11 +2,23 @@ import { transform } from "sucrase";
 import { EFFECT_LIMITS } from "@shared/effects";
 import type { EffectDiagnostic } from "@/lib/effects/diagnostics";
 
-/** Editor-only compilation. The sandbox and player clients always receive plain JS. */
-export function compileTypeScript(source: string): {
+interface CompileResult {
   code?: string;
   diagnostics: EffectDiagnostic[];
-} {
+}
+
+let last: { source: string; result: CompileResult } | undefined;
+
+/**
+ * Editor-only compilation. The sandbox and player clients always receive plain JS.
+ * Keeps the last result, because every keystroke asks for the code and the diagnostics separately.
+ */
+export function compileTypeScript(source: string): CompileResult {
+  if (last?.source !== source) last = { source, result: compile(source) };
+  return last.result;
+}
+
+function compile(source: string): CompileResult {
   if (source.length > EFFECT_LIMITS.maxSourceLength)
     return {
       diagnostics: [

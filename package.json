@@ -4,13 +4,14 @@
   "version": "2.3.0",
   "type": "module",
   "scripts": {
+    "check": "bun scripts/check.ts",
     "dev:frontend": "vite",
     "dev:backend": "bunx convex dev",
     "dev": "bun dev:backend && bun dev:frontend",
     "build": "bun run --parallel typecheck bundle && bun scripts/upload-sourcemaps.ts",
     "typecheck": "tsc -b",
     "bundle": "vite build",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "test:workshop": "bun test --parallel=4 --timeout=60000 --tsconfig-override tsconfig.app.json tests",
     "preview": "vite preview"
   },
@@ -62,7 +63,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.9",
+    "@babel/core": "^7.29.0",
     "@eslint/js": "^10.0.1",
     "@posthog/cli": "^0.20.3",
     "@rolldown/plugin-babel": "^0.3.2",
@@ -82,13 +83,13 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.1",
     "tw-animate-css": "^1.5.0",
+    "playwright-core": "^1.66.1",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "typescript-eslint": "^8.77.0",
     "vite": "^8.4.5"
   },
   "trustedDependencies": [
     "@clerk/shared",
-    "@posthog/cli",
     "@vgpu/adapter-node",
     "bun",
     "esbuild",
