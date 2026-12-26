@@ -1,1 +1,0 @@
-export { EffectEditorPage } from "./EffectEditorPage";

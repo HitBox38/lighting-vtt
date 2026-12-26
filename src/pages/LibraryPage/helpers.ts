@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, SyntheticEvent } from "react";
 import type { NavigateFunction } from "react-router-dom";
 
 import { setSceneEntrySource } from "@/lib/analytics";
@@ -7,6 +7,16 @@ import type { Filters, SortOption } from "./types";
 export function openLibraryScene(navigate: NavigateFunction, sceneId: string) {
   setSceneEntrySource("library");
   navigate(`/scene?id=${encodeURIComponent(sceneId)}`);
+}
+
+/** A card's picture: the small thumbnail, or the map itself when there is none or it no longer loads. */
+export function scenePicture({ mapUrl, thumbnailUrl }: { mapUrl: string; thumbnailUrl?: string }) {
+  return {
+    src: thumbnailUrl ?? mapUrl,
+    onError: ({ currentTarget }: SyntheticEvent<HTMLImageElement>) => {
+      if (currentTarget.getAttribute("src") !== mapUrl) currentTarget.src = mapUrl;
+    },
+  };
 }
 
 export function countLabel(count: number, singular: string) {
@@ -66,8 +76,8 @@ export const getSortComparator = (sortBy: SortOption) => {
 export function filterAndSortScenes<
   T extends {
     name: string;
-    lights: unknown[];
-    presets: unknown[];
+    lightCount: number;
+    presetCount: number;
     updatedAt: number;
     _creationTime: number;
   },
@@ -82,10 +92,10 @@ export function filterAndSortScenes<
     result = result.filter((scene) => scene.name.toLowerCase().includes(trimmed));
   }
   if (filters.hasLights) {
-    result = result.filter((scene) => scene.lights.length > 0);
+    result = result.filter((scene) => scene.lightCount > 0);
   }
   if (filters.hasPresets) {
-    result = result.filter((scene) => scene.presets.length > 0);
+    result = result.filter((scene) => scene.presetCount > 0);
   }
   result.sort(getSortComparator(sortBy));
   return result;
