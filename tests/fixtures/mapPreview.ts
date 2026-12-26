@@ -26,7 +26,7 @@ const images: Array<{ src: string; onload: (() => void) | null }> = [];
 Object.assign(globalThis, { Image: class { src = ""; onload = null; width = 640; height = 320; constructor() { images.push(this); } } });
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ScenePage } = await import("../../src/pages/ScenePage/ScenePage");
+const { ScenePage } = await import("../../src/pages/ScenePage");
 const { useCanvasInteraction } = await import("../../src/components/templates/GameCanvas/hooks/useCanvasInteraction");
 const { MapPreviewSprite } = await import("../../src/components/templates/GameCanvas/components/GameCanvasStage/MapPreviewSprite");
 const root = createRoot(container as unknown as Element);
