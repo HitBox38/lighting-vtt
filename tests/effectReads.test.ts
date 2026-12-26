@@ -20,7 +20,7 @@ test("a full scene's worth of effect versions resolves in one request, repeats i
       authorId: "author", name: definition.name, description: definition.description, kind: definition.kind,
       visibility: "public", latestVersion: 33, createdAt: 1, updatedAt: 1,
     });
-    for (let version = 1; version <= 33; version++) await ctx.db.insert("effectVersions", { ...definition, effectId: id, version, createdAt: 1 });
+    for (let version = 1; version <= 33; version++) await ctx.db.insert("effectVersions", { ...definition, effectId: id, version, createdAt: 1, releasedAt: 1 });
     return id;
   });
   const refs = Array.from({ length: EFFECT_LIMITS.maxInstancesPerScene }, (_, i) => ({ effectId, version: i + 1 }));
@@ -51,7 +51,7 @@ test("the scene is read only when a ref needs the scene's permission", async () 
         authorId: "author", name: definition.name, description: definition.description, kind: definition.kind,
         visibility, latestVersion: 1, createdAt: 1, updatedAt: 1,
       });
-      await ctx.db.insert("effectVersions", { ...definition, effectId: id, version: 1, createdAt: 1 });
+      await ctx.db.insert("effectVersions", { ...definition, effectId: id, version: 1, createdAt: 1, releasedAt: 1 });
       return { effectId: id, version: 1 };
     };
     const [open, secret, secondSecret, hidden, unseen] = [await add("public"), await add("private"), await add("private"), await add("hidden"), await add("private")];
