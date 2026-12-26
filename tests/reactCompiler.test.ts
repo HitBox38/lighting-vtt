@@ -14,6 +14,7 @@ const HOT_COMPONENTS = [
   "components/organisms/LightControls/index.tsx",
   "components/organisms/LightControls/components/LightHandleSet/index.tsx",
   "components/organisms/LightControls/hooks/useLightDrag.ts",
+  "pages/EffectEditorPage/components/EffectEditor/index.tsx",
 ];
 
 test.each(HOT_COMPONENTS)("React Compiler memoizes %s", async (file) => {
