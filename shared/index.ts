@@ -172,6 +172,31 @@ export const repairTokenPositions = <T extends { x: number; y: number }>(tokens:
     isValidTokenPosition(token) ? token : { ...token, ...FALLBACK_TOKEN_POSITION },
   );
 
+export type TokenMove = { id: string; x: number; y: number; from: { x: number; y: number } };
+
+/**
+ * A move counts only while the scene still has the token where the move started. So whatever else changes
+ * the scene keeps the move, and whatever stores another position replaces it. Unusable old positions can be NaN.
+ */
+export const isMoveOf = (token: { id: string; x: number; y: number }, { id, from }: TokenMove): boolean =>
+  id === token.id && Object.is(from.x, token.x) && Object.is(from.y, token.y);
+
+/** Puts the token moves that are stored next to a scene into that scene. */
+export const withTokenMoves = <T extends { id: string; x: number; y: number }, S extends { updatedAt: number; tokens?: T[] }>(
+  scene: S,
+  row: { updatedAt: number; moved: TokenMove[] } | null,
+): S => {
+  if (!row) return scene;
+  return {
+    ...scene,
+    updatedAt: Math.max(scene.updatedAt, row.updatedAt),
+    tokens: scene.tokens?.map((token) => {
+      const move = row.moved.find((candidate) => isMoveOf(token, candidate));
+      return move ? { ...token, x: move.x, y: move.y } : token;
+    }),
+  };
+};
+
 // --- SCENE PLAYERS ---
 
 export const scenePlayerSchema = z

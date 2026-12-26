@@ -20,6 +20,7 @@ import type * as lib_thumbnailDiagnosticRunner from "../lib/thumbnailDiagnosticR
 import type * as lib_thumbnailJobs from "../lib/thumbnailJobs.js";
 import type * as lib_thumbnailProcess from "../lib/thumbnailProcess.js";
 import type * as lib_thumbnailRuntime from "../lib/thumbnailRuntime.js";
+import type * as lib_tokenMoves from "../lib/tokenMoves.js";
 import type * as lib_uploadthingRouter from "../lib/uploadthingRouter.js";
 import type * as players from "../players.js";
 import type * as scenes from "../scenes.js";
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   "lib/thumbnailJobs": typeof lib_thumbnailJobs;
   "lib/thumbnailProcess": typeof lib_thumbnailProcess;
   "lib/thumbnailRuntime": typeof lib_thumbnailRuntime;
+  "lib/tokenMoves": typeof lib_tokenMoves;
   "lib/uploadthingRouter": typeof lib_uploadthingRouter;
   players: typeof players;
   scenes: typeof scenes;
