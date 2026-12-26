@@ -113,7 +113,8 @@ function Scene({ id }: { id: string | null }) {
   useThumbnailBackfill(id, texture);
   return null;
 }
-const texture = { source: { resource: {} } } as unknown as Texture;
+// Its picture is a shrunken copy (4096x2048), so the stored size must be the map's own.
+const texture = { width: 8192, height: 4096, source: { resource: {} } } as unknown as Texture;
 const open = async (id: string | null) => {
   await act(async () => { root.render(createElement(Scene, { key: `${id} ${Math.random()}`, id })); });
   await act(async () => { pageLoaded(); await Bun.sleep(5); });
@@ -128,7 +129,7 @@ await open("old-scene");
 assert.equal(thumbnails.length, before + 1);
 thumbnails.at(-1)!.land();
 await settle();
-assert.deepEqual(saved, [`old-scene https://files.invalid/thumbnail-${before + 1}#4096x2048`]);
+assert.deepEqual(saved, [`old-scene https://files.invalid/thumbnail-${before + 1}#8192x4096`]);
 assert.deepEqual(deleted, []);
 // Another tab was first: this file is a duplicate.
 saveAccepted = false;

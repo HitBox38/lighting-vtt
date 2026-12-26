@@ -2,10 +2,11 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { getCurrentUserId } from "./lib/auth";
-import { isValidTokenPosition } from "../shared/index";
+import { isValidTokenPosition, withTokenMoves } from "../shared/index";
 import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { canAuthenticatePlayer, hashGuestPlayerToken, hasGuestPlayerSession } from "./lib/playerAuth";
 import { canReadScene } from "./lib/sceneAuth";
+import { findTokenMoves, saveTokenMoves } from "./lib/tokenMoves";
 import { isGuestPlayerToken } from "../shared/playerSession";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
 
@@ -178,22 +179,48 @@ export const dmHeartbeat = mutation({
   },
 });
 
+/** Whether the caller is the creator or a current player, without reading the scene. Accounts that joined long ago can be missing. */
+async function isKnownAtTable(ctx: QueryCtx, row: { sceneId: Id<"scenes">; creatorId: string }, proof: { playerId?: string; guestToken?: string }) {
+  const userId = await getCurrentUserIdOrNull(ctx);
+  return row.creatorId === userId ||
+    (userId !== null && await findPlayerAccount(ctx, row.sceneId, userId) !== null) ||
+    (proof.playerId !== undefined && await hasGuestPlayerSession(ctx, row.sceneId, proof.playerId, proof.guestToken));
+}
+
 /** When the DM was last seen, for the scene's creator and current players. Null when unknown or not allowed. */
 export const getDmLastSeen = query({
   args: { sceneId: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
   returns: v.union(v.number(), v.null()),
   handler: async (ctx, args) => {
     const presence = await findDmPresence(ctx, args.sceneId);
-    const userId = await getCurrentUserIdOrNull(ctx);
     // Nobody at the table rereads the scene on every heartbeat.
-    if (presence && (
-      presence.creatorId === userId ||
-      (userId !== null && await findPlayerAccount(ctx, args.sceneId, userId) !== null) ||
-      (args.playerId !== undefined && await hasGuestPlayerSession(ctx, args.sceneId, args.playerId, args.guestToken))
-    )) return presence.lastSeen;
+    if (presence && await isKnownAtTable(ctx, presence, args)) return presence.lastSeen;
     const scene = await ctx.db.get(args.sceneId);
     if (!scene || !await canReadScene(ctx, scene, args)) return null;
     return presence?.lastSeen ?? scene.dmLastSeen ?? null;
+  },
+});
+
+/** Token moves that are not in the scene yet, for its creator and current players. Null when there are none or not allowed. */
+export const getTokenMoves = query({
+  args: { sceneId: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
+  returns: v.union(
+    v.object({ updatedAt: v.number(), moved: v.array(v.object({ id: v.string(), x: v.number(), y: v.number(), from: v.object({ x: v.number(), y: v.number() }) })) }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const row = await findTokenMoves(ctx, args.sceneId);
+    if (!row) return null;
+    // Nobody at the table rereads the scene on every move.
+    if (!await isKnownAtTable(ctx, row, args)) {
+      const scene = await ctx.db.get(args.sceneId);
+      if (!scene || !await canReadScene(ctx, scene, args)) return null;
+    }
+    const isCreator = row.creatorId === await getCurrentUserIdOrNull(ctx);
+    return {
+      updatedAt: row.updatedAt,
+      moved: row.moved.filter((move) => isCreator || !move.hidden).map(({ id, x, y, from }) => ({ id, x, y, from })),
+    };
   },
 });
 
@@ -467,64 +494,88 @@ export const moveToken = mutation({
     await limitSceneActivity(ctx, "playerMove", `${args.sceneId}:${args.playerId}`);
     await limitSceneActivity(ctx, "tableMoves", scene.creatorId);
 
-    const tokens = scene.tokens ?? [];
-    const nextTokens = tokens.map((token) => token === movable ? { ...token, x: args.x, y: args.y } : token);
-
-    await ctx.db.patch(args.sceneId, {
-      tokens: nextTokens,
-      updatedAt: Date.now(),
-    });
+    const row = await findTokenMoves(ctx, args.sceneId);
+    const current = withTokenMoves(scene, row).tokens ?? [];
+    const moving = (scene.tokens ?? []).indexOf(movable);
+    const next = current.map((token, index) => index === moving ? { ...token, x: args.x, y: args.y } : token);
+    await saveTokenMoves(ctx, scene, row, next, current[moving]);
     return null;
   },
 });
 
-/** Get all scene bookmarks for a logged-in player. */
+const bookmarkFields = {
+  _id: v.id("playerSceneBookmarks"),
+  clerkUserId: v.string(),
+  sceneId: v.id("scenes"),
+  playerId: v.string(),
+  playerName: v.string(),
+  characterName: v.string(),
+  savedAt: v.number(),
+  sceneName: v.string(),
+};
+
+async function readOwnBookmarks(ctx: QueryCtx, clerkUserId: string) {
+  const userId = await getCurrentUserId(ctx);
+  if (clerkUserId !== userId) {
+    throw new Error("Unauthorized: bookmarks belong to another account");
+  }
+  return await ctx.db
+    .query("playerSceneBookmarks")
+    .withIndex("by_clerkUserId", (q) => q.eq("clerkUserId", userId))
+    .collect();
+}
+
+async function withScene(ctx: QueryCtx, bookmark: Doc<"playerSceneBookmarks">) {
+  const scene = await ctx.db.get(bookmark.sceneId);
+  if (!scene) return null;
+  const { _id, clerkUserId, sceneId, playerId, playerName, characterName, savedAt } = bookmark;
+  return { scene, row: { _id, clerkUserId, sceneId, playerId, playerName, characterName, savedAt, sceneName: scene.name } };
+}
+
+/** Scene bookmarks for a logged-in player. Presence is separate, so heartbeats do not reread every scene. */
+export const listPlayerBookmarks = query({
+  args: { clerkUserId: v.string() },
+  returns: v.array(v.object(bookmarkFields)),
+  handler: async (ctx, args) => {
+    const rows = [];
+    for (const bookmark of await readOwnBookmarks(ctx, args.clerkUserId)) {
+      const found = await withScene(ctx, bookmark);
+      if (found) rows.push(found.row);
+    }
+    return rows;
+  },
+});
+
+/** When each bookmarked scene's DM was last seen. Left out: scenes nobody has open, and scenes the player was removed from. */
+export const getBookmarkPresence = query({
+  args: { clerkUserId: v.string() },
+  // `onlineForMs` is judged by the server's clock, because a player's own can be wrong.
+  // `lastSeen` makes every heartbeat a new result, so clients restart their countdown.
+  returns: v.array(v.object({ sceneId: v.id("scenes"), lastSeen: v.number(), onlineForMs: v.number() })),
+  handler: async (ctx, args) => {
+    const rows = [];
+    for (const sceneId of new Set((await readOwnBookmarks(ctx, args.clerkUserId)).map((bookmark) => bookmark.sceneId))) {
+      // A bookmark outlives removal from the scene. The account row does not, and the first
+      // heartbeat adds it for older players, so it exists whenever there is presence to report.
+      if (!await findPlayerAccount(ctx, sceneId, args.clerkUserId)) continue;
+      const presence = await findDmPresence(ctx, sceneId);
+      if (presence) rows.push({ sceneId, lastSeen: presence.lastSeen, onlineForMs: Math.max(0, presence.lastSeen + DM_ONLINE_THRESHOLD_MS - Date.now()) });
+    }
+    return rows;
+  },
+});
+
+/** For pages opened before `listPlayerBookmarks` existed. Rereads every scene on each DM heartbeat. */
 export const getPlayerBookmarks = query({
   args: { clerkUserId: v.string() },
-  returns: v.array(
-    v.object({
-      _id: v.id("playerSceneBookmarks"),
-      clerkUserId: v.string(),
-      sceneId: v.id("scenes"),
-      playerId: v.string(),
-      playerName: v.string(),
-      characterName: v.string(),
-      savedAt: v.number(),
-      sceneName: v.string(),
-      dmOnline: v.boolean(),
-    }),
-  ),
+  returns: v.array(v.object({ ...bookmarkFields, dmOnline: v.boolean() })),
   handler: async (ctx, args) => {
-    const userId = await getCurrentUserId(ctx);
-    if (args.clerkUserId !== userId) {
-      throw new Error("Unauthorized: bookmarks belong to another account");
+    const rows = [];
+    for (const bookmark of await readOwnBookmarks(ctx, args.clerkUserId)) {
+      const found = await withScene(ctx, bookmark);
+      if (found) rows.push({ ...found.row, dmOnline: await isDmOnline(ctx, found.scene) });
     }
-    const bookmarks = await ctx.db
-      .query("playerSceneBookmarks")
-      .withIndex("by_clerkUserId", (q) => q.eq("clerkUserId", userId))
-      .collect();
-
-    const results = [];
-    for (const bookmark of bookmarks) {
-      const scene = await ctx.db.get(bookmark.sceneId);
-      if (!scene) continue;
-
-      const dmOnline = await isDmOnline(ctx, scene);
-
-      results.push({
-        _id: bookmark._id,
-        clerkUserId: bookmark.clerkUserId,
-        sceneId: bookmark.sceneId,
-        playerId: bookmark.playerId,
-        playerName: bookmark.playerName,
-        characterName: bookmark.characterName,
-        savedAt: bookmark.savedAt,
-        sceneName: scene.name,
-        dmOnline,
-      });
-    }
-
-    return results;
+    return rows;
   },
 });
 

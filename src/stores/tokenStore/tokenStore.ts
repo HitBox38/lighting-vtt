@@ -8,6 +8,7 @@ import {
 } from "@shared/index";
 
 import { cloneSerializable } from "@/lib/clone";
+import { keepUnchanged } from "@/lib/keepUnchanged";
 import { buildTokenInstance, buildTokenTemplate, rollD20 } from "@/stores/tokenStore/helpers";
 import type { TokenStoreState } from "@/stores/tokenStore/types";
 
@@ -111,8 +112,9 @@ export const useTokenStore = create<TokenStoreState>()(
     },
     applySyncedTokens: (tokenTemplates, tokens) => {
       set((state) => ({
+        // Always the new array: it makes useTokenTextures retry images that failed to load.
         tokenTemplates,
-        tokens,
+        tokens: keepUnchanged(state.tokens, tokens),
         hoveredTokenId: tokens.some((token) => token.id === state.hoveredTokenId) ? state.hoveredTokenId : null,
       }));
     },
