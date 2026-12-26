@@ -1,6 +1,5 @@
 import { analyticsOperationGuard } from "@/lib/analyticsOperation";
 import { ANALYTICS_EVENTS, errorCategory } from "@/lib/analytics";
-import type { FunctionReturnType } from "convex/server";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "@posthog/react";
@@ -20,19 +19,10 @@ interface ReleaseProps {
   showStatus?: boolean;
 }
 
-export function EffectRelease(props: ReleaseProps) {
-  const status = useQuery(api.effects.releaseStatus, { effectId: props.effectId, version: props.version });
+export function EffectRelease({ effectId, version, definition, defaultOpen = false, showStatus = true }: ReleaseProps) {
+  const status = useQuery(api.effects.releaseStatus, { effectId, version });
   const release = useMutation(api.effects.publishEffect);
   const posthog = usePostHog();
-  return <EffectReleaseReview {...props} status={status} release={release} capture={(event, fields) => posthog.capture(event, fields)} />;
-}
-
-/** Presentation accepts the transport so the full review can be tested locally. */
-export function EffectReleaseReview({ effectId, version, definition, defaultOpen = false, showStatus = true, status, release, capture }: ReleaseProps & {
-  status: FunctionReturnType<typeof api.effects.releaseStatus> | undefined;
-  release: (args: { effectId: Id<"effects">; version: number }) => Promise<null>;
-  capture: (event: string, fields: Record<string, string | number>) => void;
-}) {
   const [open, setOpen] = useState(defaultOpen);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -63,17 +53,17 @@ export function EffectReleaseReview({ effectId, version, definition, defaultOpen
     submitting.current = true; setBusy(true); setMessage(null);
     const measurableRelease = analyticsOperationGuard();
     const context = { attempt_id: crypto.randomUUID(), effect_id: effectId, effect_kind: definition.kind, version };
-    if (measurableRelease()) capture(ANALYTICS_EVENTS.EffectPublishStarted, context);
+    if (measurableRelease()) posthog.capture(ANALYTICS_EVENTS.EffectPublishStarted, context);
     try {
       await release({ effectId, version });
       setMessage(`Released v${version} to the public library.`);
-      if (measurableRelease()) capture(ANALYTICS_EVENTS.EffectPublished, context);
+      if (measurableRelease()) posthog.capture(ANALYTICS_EVENTS.EffectPublished, context);
     } catch (error) {
       const retry = mutationRetryAt(error);
       setNow(Date.now()); setRetryAt(retry); setMessage(describeMutationError(error, "Could not release. Your saved version is safe; retry here."));
       if (measurableRelease()) {
-        capture(ANALYTICS_EVENTS.EffectPublishFailed, { ...context, error_category: errorCategory(error) });
-        capture("effect_release_failed", { ...context, reason: retry ? "cooldown" : "mutation" });
+        posthog.capture(ANALYTICS_EVENTS.EffectPublishFailed, { ...context, error_category: errorCategory(error) });
+        posthog.capture("effect_release_failed", { ...context, reason: retry ? "cooldown" : "mutation" });
       }
     } finally { submitting.current = false; setBusy(false); }
   };
