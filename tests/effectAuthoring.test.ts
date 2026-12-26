@@ -54,3 +54,28 @@ test("all script starters have bounded, valid output at default and extreme cont
     }
   }
 });
+
+test("script checks stay fast on long lines and still recognise imports and exports", () => {
+  const compute = "export const compute = () => null;";
+  for (const source of [
+    `import${" ".repeat(24_000)}\n${compute}`,
+    `/*${"export{compute ".repeat(1_600)}*/\n${compute}`,
+  ]) {
+    const start = performance.now();
+    expect(lintScriptSource(source)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  }
+
+  for (const line of ['import "a"', "  import 'a'", 'import a from "a"', 'import a, { b } from "a"', 'import   *  as a   from   "a"']) {
+    expect(lintScriptSource(`${line}\n${compute}`).map(d => [d.line, d.message])).toEqual([[1, expect.stringContaining("Imports")]]);
+  }
+  for (const line of ['important = "a"', 'import a "a"', 'import from "a"', '// import a from "a"']) {
+    expect(lintScriptSource(`${line}\n${compute}`)).toEqual([]);
+  }
+  for (const source of ["export function compute(input) {}", "export { compute }", "export { a };\nexport {\n  b as compute,\n};"]) {
+    expect(lintScriptSource(source)).toEqual([]);
+  }
+  for (const source of ["function compute() {}", "export { a }; compute;", "export { computed };", "export { compute"]) {
+    expect(lintScriptSource(source).map(d => d.message)).toEqual([expect.stringContaining("Define")]);
+  }
+});

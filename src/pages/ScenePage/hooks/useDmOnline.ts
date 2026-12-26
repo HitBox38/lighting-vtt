@@ -9,10 +9,11 @@ import { isDmRecentlySeen } from "@/pages/ScenePage/helpers";
 /** DM presence for the remote player's HUD, kept apart from the scene so heartbeats stay small. */
 export function useDmOnline(sceneId: string | null, playerId: string | null) {
   const { isLoading } = useConvexAuth();
-  const dmLastSeenTimestamp = useQuery(api.players.getDmLastSeen, sceneId && playerId && !isLoading ? {
+  const guestToken = sceneId && playerId ? readGuestPlayerToken(sceneId, playerId) : undefined;
+  const dmLastSeenTimestamp = useQuery(api.players.getDmLastSeen, sceneId && playerId && (!isLoading || guestToken) ? {
     sceneId: sceneId as Id<"scenes">,
     playerId,
-    guestToken: readGuestPlayerToken(sceneId, playerId),
+    guestToken,
   } : "skip");
   const [dmOnline, setDmOnline] = useState(false);
 

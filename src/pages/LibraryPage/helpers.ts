@@ -66,8 +66,8 @@ export const getSortComparator = (sortBy: SortOption) => {
 export function filterAndSortScenes<
   T extends {
     name: string;
-    lights: unknown[];
-    presets: unknown[];
+    lightCount: number;
+    presetCount: number;
     updatedAt: number;
     _creationTime: number;
   },
@@ -82,10 +82,10 @@ export function filterAndSortScenes<
     result = result.filter((scene) => scene.name.toLowerCase().includes(trimmed));
   }
   if (filters.hasLights) {
-    result = result.filter((scene) => scene.lights.length > 0);
+    result = result.filter((scene) => scene.lightCount > 0);
   }
   if (filters.hasPresets) {
-    result = result.filter((scene) => scene.presets.length > 0);
+    result = result.filter((scene) => scene.presetCount > 0);
   }
   result.sort(getSortComparator(sortBy));
   return result;
