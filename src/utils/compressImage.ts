@@ -26,11 +26,15 @@ async function isStaticImage(file: File): Promise<boolean> {
   return false;
 }
 
-/** Best-effort upload optimization; retain the original unless we save at least 10%, or 75% below 1 MB. */
-export async function compressImage(file: File): Promise<File> {
+/**
+ * Best-effort upload optimization; retain the original unless we save at least 10%, or 75% below 1 MB.
+ * An image longer than `maxSide` is also shrunk to it.
+ */
+export async function compressImage(file: File, maxSide = Infinity): Promise<File> {
+  const isPng = file.type === "image/png";
   if (
-    file.size < (file.type === "image/png" ? MIN_PNG_COMPRESSION_BYTES : MIN_COMPRESSION_BYTES) ||
-    (file.type !== "image/png" && file.type !== "image/jpeg") ||
+    file.size < (isPng || maxSide < Infinity ? MIN_PNG_COMPRESSION_BYTES : MIN_COMPRESSION_BYTES) ||
+    (!isPng && file.type !== "image/jpeg") ||
     typeof createImageBitmap !== "function" ||
     typeof document === "undefined"
   ) return file;
@@ -40,25 +44,39 @@ export async function compressImage(file: File): Promise<File> {
   try {
     if (!await isStaticImage(file)) return file;
     bitmap = await createImageBitmap(file);
-    // Keep map coordinates and fine grid detail intact: never downscale.
+    // Keep map coordinates and fine grid detail intact: never downscale without a `maxSide`.
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const isShrunk = scale < 1;
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
     // Avoid allocating another large pixel buffer for unusually large maps.
-    if (bitmap.width * bitmap.height > MAX_CANVAS_PIXELS) return file;
+    if (width * height > MAX_CANVAS_PIXELS) return file;
     const isSmall = file.size < MIN_COMPRESSION_BYTES;
     // Flat pictures pack this well as PNG. Encoding a large flat map only to discard the result takes seconds.
-    if (isSmall && file.size < bitmap.width * bitmap.height / 4) return file;
+    const isFlat = isPng && isSmall && file.size < bitmap.width * bitmap.height / 4;
+    if (!isShrunk && isSmall && (isFlat || !isPng)) return file;
+    if (isShrunk) {
+      // Firefox skips pixels when the canvas itself shrinks a picture this much.
+      const small = await createImageBitmap(bitmap, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+      bitmap.close();
+      bitmap = small;
+    }
     canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext("2d");
     if (!context) return file;
-    context.drawImage(bitmap, 0, 0);
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas!.toBlob(resolve, "image/webp", 0.9);
+    context.drawImage(bitmap, 0, 0, width, height);
+    const encode = (type: string) => new Promise<Blob | null>((resolve) => {
+      canvas!.toBlob(resolve, type, 0.9);
     });
+    let blob = isShrunk && isFlat ? null : await encode("image/webp");
+    // Browsers without WebP encoding can silently return PNG instead, which is far too large for a photo.
+    if (isShrunk && blob?.type !== "image/webp") blob = await encode(file.type);
     // Lossy WebP blurs pixel art, flat icons and small text. PNG packs those well, so they shrink less than painted art.
-    // Browsers without WebP encoding can silently return PNG instead.
-    if (!blob || blob.type !== "image/webp" || blob.size > file.size * (isSmall ? 0.25 : 0.9)) return file;
-    return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.webp`, {
+    const maxSize = file.size * (isShrunk ? 1 : isSmall ? 0.25 : 0.9);
+    if (!blob || (!isShrunk && blob.type !== "image/webp") || blob.size > maxSize) return file;
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.${blob.type.slice("image/".length)}`, {
       type: blob.type,
       lastModified: file.lastModified,
     });
@@ -74,10 +92,11 @@ export async function compressImage(file: File): Promise<File> {
 export async function prepareImageUploads(
   files: File[],
   beforeUpload?: (files: File[]) => Promise<File[]> | File[],
+  maxSide?: number,
 ): Promise<File[]> {
   const selected = await beforeUpload?.(files) ?? files;
   const prepared: File[] = [];
   // Bound peak canvas memory when used by a multi-file upload component.
-  for (const file of selected) prepared.push(await compressImage(file));
+  for (const file of selected) prepared.push(await compressImage(file, maxSide));
   return prepared;
 }
