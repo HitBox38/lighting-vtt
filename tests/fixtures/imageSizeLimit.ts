@@ -3,6 +3,9 @@ import { Assets, DOMAdapter, ImageSource, loadTextures, Texture } from "pixi.js"
 
 // Separate process: importing the loader replaces Pixi's own for good.
 let graphicsLimit: number | null = 4096;
+globalThis.screen = { width: 1920, height: 1080 } as Screen;
+let touch = false;
+globalThis.matchMedia = (() => ({ matches: touch })) as never;
 DOMAdapter.get().createCanvas = (() => ({
   getContext: () => ({ MAX_TEXTURE_SIZE: 3379, getParameter: () => graphicsLimit, isContextLost: () => false }),
 })) as never;
@@ -51,6 +54,20 @@ for (const [width, height, ...expected] of [[8192, 8192, 4096, 4096], [8192, 546
 const sharp = await load(8192, 4096, "map@2x.webp");
 assert.deepEqual([sharp.width, sharp.height, ...pixels(sharp)], [4096, 2048, 4096, 2048]);
 assert.equal(workers, 0);
+
+// A phone stops at 4096 whatever its graphics can hold, on its side too. A larger screen or a scaled laptop does not.
+graphicsLimit = 16384;
+assert.equal(await load(8192, 8192, "desktop.webp"), decoded);
+globalThis.screen = { width: 911, height: 512 } as Screen;
+assert.equal(await load(8192, 8192, "laptop.webp"), decoded);
+touch = true;
+for (const [width, height] of [[390, 844], [844, 390]]) {
+  globalThis.screen = { width, height } as Screen;
+  assert.deepEqual(pixels(await load(8192, 8192, `phone${width}.webp`)), [4096, 4096]);
+  assert.equal(await load(4096, 4096, `phone-small${width}.webp`), decoded);
+}
+graphicsLimit = 2048;
+assert.deepEqual(pixels(await load(8192, 8192, "old-phone.webp")), [2048, 2048]);
 
 // A lost graphics context does not know its limit.
 graphicsLimit = null;
