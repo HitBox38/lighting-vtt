@@ -20,16 +20,21 @@ export default defineConfig(({ command, mode }) => {
     validateProductionEndpoints(appEnv);
   }
 
+  const release = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VITE_APP_RELEASE ?? appEnv.VITE_APP_RELEASE ?? "local";
+
   return {
+    // Clerk makes Vite paste every matching variable into a shared chunk. Vercel's own VITE_VERCEL_* change on each deploy and would rename it.
+    envPrefix: ["VITE_CLERK_", "VITE_CONVEX_", "VITE_PUBLIC_POSTHOG_", "VITE_ANALYTICS_DEBUG"],
     define: {
       "import.meta.env.VITE_APP_ENV": JSON.stringify(process.env.VERCEL_ENV ?? process.env.VITE_APP_ENV ?? appEnv.VITE_APP_ENV ?? (command === "serve" ? "development" : "preview")),
-      "import.meta.env.VITE_APP_RELEASE": JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VITE_APP_RELEASE ?? appEnv.VITE_APP_RELEASE ?? "local"),
     },
     plugins: [
       react(),
       babel({ presets: [reactCompilerPreset()] }),
       tailwindcss(),
       pageMetadata(),
+      // In the page, not the scripts, so a deploy only renames the scripts it changed.
+      { name: "app-release", transformIndexHtml: () => [{ tag: "meta", attrs: { name: "app-release", content: release } }] },
     ],
     build: {
       sourcemap: "hidden",
