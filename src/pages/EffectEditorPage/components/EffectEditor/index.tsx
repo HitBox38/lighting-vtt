@@ -289,6 +289,8 @@ export function EffectEditor({
   );
   const activeTab = editorLanguage(draft, selectedTab);
   const [showReference, setShowReference] = useState(false);
+  // The editor cannot be edited while this is set. It stays set after a save, because opening the saved
+  // version replaces this editor and would drop anything typed in between.
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [backend, setBackend] = useState<EffectBackend | null>(null);
@@ -750,11 +752,10 @@ export function EffectEditor({
         );
       }
     } catch (error) {
-      if (measurableSave()) posthog.capture(ANALYTICS_EVENTS.EffectSaveFailed, { ...saveContext, error_category: errorCategory(error) });
-      toast.error(describeMutationError(error, "Could not save the effect"));
-    } finally {
       savingRef.current = false;
       setSaving(false);
+      if (measurableSave()) posthog.capture(ANALYTICS_EVENTS.EffectSaveFailed, { ...saveContext, error_category: errorCategory(error) });
+      toast.error(describeMutationError(error, "Could not save the effect"));
     }
   };
 
@@ -824,6 +825,7 @@ export function EffectEditor({
           <Input
             value={draft.name}
             onChange={(event) => patch({ name: event.target.value })}
+            readOnly={saving}
             maxLength={EFFECT_LIMITS.maxNameLength}
             aria-label="Effect name"
             aria-invalid={Boolean(nameIssue)}
@@ -990,7 +992,7 @@ export function EffectEditor({
         </DialogContent>
       </Dialog>
       <TemplatePicker
-        open={showTemplates}
+        open={showTemplates && !saving}
         onOpenChange={setShowTemplates}
         dirty={dirty}
         onChoose={(next, name) => {
@@ -1005,7 +1007,7 @@ export function EffectEditor({
           });
         }}
       />
-      <div className="flex shrink-0 items-center justify-between border-b px-2 py-1.5 lg:hidden">
+      <div className="flex shrink-0 items-center justify-between border-b px-2 py-1.5 lg:hidden" inert={saving}>
         <div className="flex gap-1">
           {["code", "preview"].map((panel) => (
             <Button
@@ -1034,6 +1036,7 @@ export function EffectEditor({
         orientation="horizontal"
         groupRef={workbenchRef}
         disabled={!isDesktop}
+        inert={saving}
         className="flex-1"
         onLayoutChanged={isDesktop ? remember("workbench") : undefined}
       >

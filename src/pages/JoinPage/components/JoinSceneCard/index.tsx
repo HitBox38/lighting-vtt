@@ -48,7 +48,7 @@ export function JoinSceneCard({
         </CardHeader>
         <CardContent>
           {alreadyJoined ? (
-            <AlreadyJoinedPanel isJoining={isJoining} onRejoin={onJoin} />
+            <AlreadyJoinedPanel isJoining={isJoining} error={error} onRejoin={onJoin} />
           ) : (
             <JoinForm
               playerName={playerName}
