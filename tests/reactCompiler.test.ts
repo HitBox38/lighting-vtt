@@ -11,11 +11,15 @@ const HOT_COMPONENTS = [
   "components/organisms/LightingLayer/index.tsx",
   "components/organisms/MirrorLayer/index.tsx",
   "components/organisms/TokenLayer/index.tsx",
+  "components/organisms/LightControls/index.tsx",
+  "components/organisms/LightControls/components/LightHandleSet/index.tsx",
+  "components/organisms/LightControls/hooks/useLightDrag.ts",
 ];
 
 test.each(HOT_COMPONENTS)("React Compiler memoizes %s", async (file) => {
   const filename = resolve(import.meta.dir, "../src", file);
-  const name = file.split("/").at(-2)!;
+  const [folder, base] = file.split("/").slice(-2);
+  const name = base === "index.tsx" ? folder : base.replace(/\.tsx?$/, "");
   const events: Array<{ kind: string; fnName?: string | null }> = [];
   transformSync(await Bun.file(filename).text(), {
     filename,
