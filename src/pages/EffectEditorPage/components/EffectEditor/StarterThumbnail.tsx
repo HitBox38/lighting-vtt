@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { EffectPreview } from "@/components/organisms/EffectPreview";
-import type { PreviewHandle } from "@/components/organisms/EffectPreview/EffectPreview";
+import type { PreviewHandle } from "@/components/organisms/EffectPreview";
 import { defaultParamValues, type EffectDefinition } from "@shared/effects";
 
 // Only the four curated starters enter this cache; keep their stills for this visit.

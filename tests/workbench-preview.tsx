@@ -1,12 +1,12 @@
 import { ConvexError } from "convex/values";
 import type { Id } from "../convex/_generated/dataModel";
-import { EffectReleaseReview } from "../src/components/organisms/EffectRelease/EffectRelease";
+import { EffectReleaseReview } from "../src/components/organisms/EffectRelease";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../src/index.css";
 import { PreviewStage } from "../src/components/organisms/EffectPreview/PreviewStage";
 import { RendererChecks } from "../src/components/organisms/EffectPreview/RendererChecks";
-import { ParamsEditor } from "../src/pages/EffectEditorPage/components/ParamsEditor/ParamsEditor";
+import { ParamsEditor } from "../src/pages/EffectEditorPage/components/ParamsEditor";
 import { useEffectDraft, draftFromDefinition } from "../src/pages/EffectEditorPage/hooks/useEffectDraft";
 import { EFFECT_STARTERS } from "../shared/effectStarters";
 import { defaultParamValues } from "../shared/effects";
