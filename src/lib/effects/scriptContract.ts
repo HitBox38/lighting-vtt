@@ -226,10 +226,17 @@ export function sanitizeScriptOutput(raw: unknown): SanitizedOutput {
 // ---------------------------------------------------------------------------
 
 const EXPORTS_COMPUTE =
-  /\bexport\s+(?:async\s+)?function\s+compute\s*\(|\bexport\s+(?:const|let|var)\s+compute\b|\bexport\s*\{[^}]*\bcompute\b[^}]*\}/;
-const STATIC_IMPORT = /^\s*import\s+(?:[\w*{}\s,]+\s+from\s+)?["']/;
+  /\bexport\s+(?:async\s+)?function\s+compute\s*\(|\bexport\s+(?:const|let|var)\s+compute\b/;
+const EXPORT_BLOCK = /\bexport\s*\{[^}]*\}?/g;
+// One `\s` next to a class that also matches spaces: `\s+` there makes long runs of spaces very slow.
+const STATIC_IMPORT = /^\s*import\s(?:[\w*{}\s,]+\sfrom\s)?\s*["']/;
 const DYNAMIC_IMPORT = /\bimport\s*\(/;
 const ASYNC_COMPUTE = /\bexport\s+async\s+function\s+compute\b/;
+
+function exportsCompute(source: string): boolean {
+  if (EXPORTS_COMPUTE.test(source)) return true;
+  return (source.match(EXPORT_BLOCK) ?? []).some((block) => block.endsWith("}") && /\bcompute\b/.test(block));
+}
 
 /**
  * Cheap pre-check before a source is shipped to the sandbox. Imports are
@@ -264,7 +271,7 @@ export function lintScriptSource(source: string): EffectDiagnostic[] {
       message: "compute() must be synchronous; it runs once per scene change with a fixed time budget.",
     });
   }
-  if (!EXPORTS_COMPUTE.test(source)) {
+  if (!exportsCompute(source)) {
     diagnostics.push({
       severity: "error",
       line: 1,
