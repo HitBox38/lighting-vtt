@@ -8,11 +8,11 @@ import { readGuestPlayerToken } from "@/lib/playerSession";
 
 type Result<T> = T | Error | undefined;
 
-/** Wait for account authentication and attach only this tab's scoped guest proof. */
+/** Wait for account authentication, unless this tab holds a guest proof for the scene: that is enough to read it. */
 export function useSceneQuery(sceneId: string | null | undefined, playerId?: string | null) {
   const { isLoading } = useConvexAuth();
   const guestToken = sceneId && playerId ? readGuestPlayerToken(sceneId, playerId) : undefined;
-  const args = useMemo(() => sceneId && !isLoading
+  const args = useMemo(() => sceneId && (!isLoading || guestToken)
     ? { id: sceneId as Id<"scenes">, ...(playerId ? { playerId } : {}), ...(guestToken ? { guestToken } : {}) }
     : null, [sceneId, playerId, guestToken, isLoading]);
 
@@ -32,9 +32,11 @@ export function useSceneQuery(sceneId: string | null | undefined, playerId?: str
   const refused = scene instanceof Error || moves instanceof Error;
   const wholeScene = useQuery(api.scenes.getById, args && refused ? args : "skip");
 
-  return useMemo(() => {
+  const result = useMemo(() => {
     if (scene instanceof Error || moves instanceof Error) return wholeScene;
     // Without the moves the positions may be old, and autosave would store those.
     return scene && (moves === undefined ? undefined : withTokenMoves(scene, moves));
   }, [scene, moves, wholeScene]);
+  // The proof can be out of date while the account still has access, so a refusal only counts once sign-in is known.
+  return isLoading && result === null ? undefined : result;
 }

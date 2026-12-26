@@ -1,3 +1,5 @@
+import { decodeImage } from "@/utils/decodeImage";
+
 const MIN_COMPRESSION_BYTES = 1024 * 1024;
 const MAX_CANVAS_PIXELS = 32 * 1024 * 1024;
 
@@ -37,7 +39,7 @@ export async function compressImage(file: File): Promise<File> {
   let canvas: HTMLCanvasElement | undefined;
   try {
     if (!await isStaticImage(file)) return file;
-    bitmap = await createImageBitmap(file);
+    bitmap = await decodeImage(file);
     // Keep map coordinates and fine grid detail intact: never downscale.
     // Avoid allocating another large pixel buffer for unusually large maps.
     if (bitmap.width * bitmap.height > MAX_CANVAS_PIXELS) return file;
