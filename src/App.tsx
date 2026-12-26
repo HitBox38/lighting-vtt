@@ -7,7 +7,7 @@ import { LandingPage } from "@/pages/LandingPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { PageMetadata } from "@/components/PageMetadata";
 import { EFFECT_EDITOR_NEW_PATH, EFFECT_EDITOR_ROUTE_PATTERN, EFFECT_LIBRARY_PATH } from "@/lib/effects/routes";
-import { CookieConsent } from "@/components/organisms/CookieConsent/CookieConsent";
+import { CookieConsent } from "@/components/organisms/CookieConsent";
 import { useCookieConsentStore } from "@/stores/cookieConsentStore";
 
 import { analyticsEnabled, analyticsNavigationKey } from "@/lib/analyticsContext";
@@ -17,7 +17,7 @@ const LibraryPage = lazy(() => import("@/pages/LibraryPage").then((module) => ({
 const JoinPage = lazy(() => import("@/pages/JoinPage").then((module) => ({ default: module.JoinPage })));
 const EffectEditorPage = lazy(() => import("@/pages/EffectEditorPage").then((module) => ({ default: module.EffectEditorPage })));
 const EffectLibraryPage = lazy(() => import("@/pages/EffectLibraryPage").then((module) => ({ default: module.EffectLibraryPage })));
-const LegalPage = lazy(() => import("@/pages/LegalPage/LegalPage").then((module) => ({ default: module.LegalPage })));
+const LegalPage = lazy(() => import("@/pages/LegalPage").then((module) => ({ default: module.LegalPage })));
 
 function PostHogPageviews() {
   const posthog = usePostHog();

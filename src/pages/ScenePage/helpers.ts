@@ -1,5 +1,5 @@
 import type { RemotePlayerInfo } from "@/components/organisms/RemotePlayerHud/types";
-import type { ScenePlayerSnapshot, SceneRole } from "@/pages/ScenePage/types";
+import type { ScenePlayerSnapshot, SceneRole, SceneSnapshot } from "@/pages/ScenePage/types";
 
 export function resolveSceneRole(isGM: boolean, isRemotePlayer: boolean): SceneRole {
   if (isRemotePlayer) {
@@ -9,6 +9,11 @@ export function resolveSceneRole(isGM: boolean, isRemotePlayer: boolean): SceneR
     return "gm";
   }
   return "player";
+}
+
+/** Account the scene may be saved as, or null when this caller only has the player view. */
+export function getSceneCreatorId(scene: SceneSnapshot): string | null {
+  return scene.isCreator ? scene.creatorId : null;
 }
 
 export function getScenePlayers(scene: unknown): ScenePlayerSnapshot[] {
@@ -27,15 +32,7 @@ export function getActivePlayerIds(scene: unknown): string[] {
   return Array.isArray(ids) ? (ids as string[]) : [];
 }
 
-export function getDmLastSeen(scene: unknown): number | undefined {
-  if (!scene || typeof scene !== "object" || !("dmLastSeen" in scene)) {
-    return undefined;
-  }
-  const value = (scene as { dmLastSeen?: unknown }).dmLastSeen;
-  return typeof value === "number" ? value : undefined;
-}
-
-export function isDmRecentlySeen(dmLastSeen: number | undefined, now: number): boolean {
+export function isDmRecentlySeen(dmLastSeen: number | null | undefined, now: number): boolean {
   return typeof dmLastSeen === "number" && now - dmLastSeen < 45_000;
 }
 

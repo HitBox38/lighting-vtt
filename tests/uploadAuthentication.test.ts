@@ -1,5 +1,5 @@
 import { registerRateLimiter } from "./helpers/rateLimiter";
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
@@ -23,19 +23,20 @@ const file = {
 const uploadBody = JSON.stringify({ files: [file], input: { ownerId: "victim" }, metadata: { ownerId: "victim" } });
 const previousToken = process.env.UPLOADTHING_TOKEN;
 let providerCalls: Array<{ url: string; body: Record<string, unknown> }>;
-let fetchSpy: ReturnType<typeof spyOn>;
+const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   process.env.UPLOADTHING_TOKEN = Buffer.from(JSON.stringify({ apiKey, appId: "testapp", regions: ["test"] })).toString("base64");
   providerCalls = [];
-  fetchSpy = spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+  // convex-test exposes fetch through an accessor, which spyOn cannot wrap; assign instead.
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const req = new Request(input, init);
     providerCalls.push({ url: req.url, body: await req.json() as Record<string, unknown> });
     return Response.json({ ok: true });
-  });
+  }) as typeof fetch;
 });
 afterEach(() => {
-  fetchSpy.mockRestore();
+  globalThis.fetch = realFetch;
   if (previousToken === undefined) delete process.env.UPLOADTHING_TOKEN;
   else process.env.UPLOADTHING_TOKEN = previousToken;
 });
@@ -78,7 +79,7 @@ test("authenticated initiation uses verified HTTP identity and preserves upload 
   expect(urls).toHaveLength(1);
   expect(urls[0].url).toContain("signature=");
   expect(providerCalls).toHaveLength(1);
-  expect(providerCalls[0].body.metadata).toEqual({ ownerId: "alice" });
+  expect(providerCalls[0].body.metadata).toEqual({ ownerId: "alice", reservationId: expect.any(String) });
   expect(providerCalls[0].body.awaitServerData).toBe(true);
   expect(await t.run((ctx) => ctx.db.query("uploadedFiles").collect())).toHaveLength(0);
   const oversized = await alice.fetch("/api/uploadthing?slug=imageUploader&actionType=upload", {

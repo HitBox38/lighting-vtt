@@ -266,7 +266,11 @@ function parseGlLog(log: string, assembled: AssembledSource, language: ShaderLan
   return out;
 }
 
-function compileGlsl(renderer: WebGLRenderer, definition: EffectDefinition, name: string): CompiledEffect {
+/** Longest a compile may stay in the background; after this its status is read anyway, which blocks until the driver is done. */
+const MAX_COMPILE_WAIT_MS = 10_000;
+const COMPILE_POLL_MS = 8;
+
+async function compileGlsl(renderer: WebGLRenderer, definition: EffectDefinition, name: string): Promise<CompiledEffect> {
   const backend: EffectBackend = "webgl";
   const glsl = definition.glsl;
   if (!glsl || glsl.trim().length === 0) {
@@ -290,19 +294,32 @@ function compileGlsl(renderer: WebGLRenderer, definition: EffectDefinition, name
   const vertexShader = gl.createShader(gl.VERTEX_SHADER);
   const fragmentShader = gl.createShader(gl.FRAGMENT_SHADER);
   const program = gl.createProgram();
-  if (!vertexShader || !fragmentShader || !program) {
-    return {
-      status: "error",
-      backend,
-      diagnostics: [{ severity: "error", message: "WebGL context is unavailable.", line: null, language: "glsl" }],
-    };
-  }
+  const contextUnavailable: CompiledEffect = {
+    status: "error",
+    backend,
+    diagnostics: [{ severity: "error", message: "WebGL context is unavailable.", line: null, language: "glsl" }],
+  };
+  if (!vertexShader || !fragmentShader || !program) return contextUnavailable;
 
   try {
     gl.shaderSource(vertexShader, processedVertex);
     gl.compileShader(vertexShader);
     gl.shaderSource(fragmentShader, processedFragment);
     gl.compileShader(fragmentShader);
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+    gl.linkProgram(program);
+
+    // Reading any other status blocks the page until the driver is done, so let it finish in the background first.
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
+    if (parallel) {
+      const deadline = performance.now() + MAX_COMPILE_WAIT_MS;
+      // Only `false` means "still compiling"; a lost context answers true or null.
+      while (gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) === false && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, COMPILE_POLL_MS));
+      }
+      if (gl.isContextLost()) return contextUnavailable;
+    }
 
     if (!gl.getShaderParameter(fragmentShader, gl.COMPILE_STATUS)) {
       const log = gl.getShaderInfoLog(fragmentShader) ?? "";
@@ -318,9 +335,6 @@ function compileGlsl(renderer: WebGLRenderer, definition: EffectDefinition, name
       };
     }
 
-    gl.attachShader(program, vertexShader);
-    gl.attachShader(program, fragmentShader);
-    gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       const log = gl.getProgramInfoLog(program) ?? "";
       return {
@@ -356,7 +370,7 @@ export async function compileEffect(renderer: Renderer, definition: EffectDefini
       case "webgpu":
         return await compileWgsl(renderer as WebGPURenderer, definition, name);
       case "webgl":
-        return compileGlsl(renderer as WebGLRenderer, definition, name);
+        return await compileGlsl(renderer as WebGLRenderer, definition, name);
       default: {
         const exhaustive: never = backend;
         throw new Error(`Unhandled backend: ${String(exhaustive)}`);
@@ -384,30 +398,31 @@ export async function compileEffect(renderer: Renderer, definition: EffectDefini
 
 class EffectRegistry {
   private readonly compiled = new Map<string, CompiledEffect>();
-  private readonly inFlight = new Map<string, Promise<CompiledEffect>>();
+  private readonly inFlight = new Map<string, { renderer: Renderer; promise: Promise<CompiledEffect> }>();
 
   /** Cached result if present; does not compile. */
   peek(key: string): CompiledEffect | undefined {
     return this.compiled.get(key);
   }
 
-  /** Compiles once per key; concurrent callers share the same promise. */
+  /** Compiles once per key; concurrent callers on the same renderer share the same promise. */
   get(key: string, renderer: Renderer, definition: EffectDefinition): Promise<CompiledEffect> {
     const cached = this.compiled.get(key);
     if (cached) return Promise.resolve(cached);
 
     const pending = this.inFlight.get(key);
-    if (pending) return pending;
+    if (pending?.renderer === renderer) return pending.promise;
 
     const promise = compileEffect(renderer, definition).then((result) => {
       // A clear() during compile means the device changed; do not cache stale programs.
-      if (this.inFlight.get(key) === promise) {
-        this.compiled.set(key, result);
+      if (this.inFlight.get(key)?.promise === promise) {
+        // An error can mean the canvas was closed mid-compile, which says nothing about the shader.
+        if (result.status !== "error") this.compiled.set(key, result);
         this.inFlight.delete(key);
       }
       return result;
     });
-    this.inFlight.set(key, promise);
+    this.inFlight.set(key, { renderer, promise });
     return promise;
   }
 

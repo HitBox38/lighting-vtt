@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePostHog } from "@posthog/react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 
 import {
   createTokenFormSchema,
@@ -39,6 +40,7 @@ export function useCreateTokenForm() {
     },
     onUploadError: (error) => {
       console.error("Token image upload failed:", error);
+      toast.error(`Upload failed: ${error.message}`);
     },
   }, "token");
 

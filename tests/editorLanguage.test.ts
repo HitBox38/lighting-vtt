@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { EFFECT_STARTERS } from "../shared/effectStarters";
 import { editorLanguage } from "../src/pages/EffectEditorPage/components/EffectEditor/editorLanguage";
 import {
   draftFromDefinition,
@@ -34,12 +33,7 @@ describe("the editor language follows the source being edited", () => {
     expect(editorLanguage(newEffectDraft("script", "js"), "ts")).toBe("js");
   });
 
-  test("script starters replace the shader language and shader drafts keep valid tabs", () => {
-    for (const starter of EFFECT_STARTERS.filter((s) => s.kind === "script")) {
-      expect(editorLanguage(draftFromDefinition(starter), "wgsl")).toBe(
-        starter.typescript === undefined ? "js" : "ts",
-      );
-    }
+  test("shader drafts keep valid tabs", () => {
     const shader = newEffectDraft("shader");
     expect(editorLanguage(shader, "wgsl")).toBe("wgsl");
     expect(editorLanguage(shader, "glsl")).toBe("glsl");

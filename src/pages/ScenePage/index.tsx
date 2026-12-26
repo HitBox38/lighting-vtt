@@ -1,0 +1,66 @@
+import { useSceneQuery } from "@/lib/hooks/useSceneQuery";
+import { RemotePlayerHud } from "@/components/organisms/RemotePlayerHud";
+import { GameCanvas } from "@/components/templates/GameCanvas";
+import { getRemotePlayerInfo } from "@/pages/ScenePage/helpers";
+import { useAutosavePage } from "@/pages/ScenePage/hooks/useAutosavePage";
+import { useDmOnline } from "@/pages/ScenePage/hooks/useDmOnline";
+import { useLoadScene } from "@/pages/ScenePage/hooks/useLoadScene";
+import { usePlayerTokenPositions } from "@/pages/ScenePage/hooks/usePlayerTokenPositions";
+import { useSceneAnalytics } from "@/pages/ScenePage/hooks/useSceneAnalytics";
+import { useSceneParams } from "@/pages/ScenePage/hooks/useSceneParams";
+import { useSyncedSceneState } from "@/pages/ScenePage/hooks/useSyncedSceneState";
+
+export function ScenePage() {
+  const { isGM, sceneId, remotePlayerId, isRemotePlayer, effectiveIsGM } = useSceneParams();
+  const scene = useSceneQuery(sceneId, remotePlayerId);
+  const isSceneCreator = scene?.isCreator === true;
+  const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId);
+
+  useSceneAnalytics({ sceneId, scene, isRemotePlayer, role: isRemotePlayer ? "remote_player" : effectiveIsGM && isSceneCreator ? "gm" : "player" });
+  useAutosavePage(sceneId, isSceneCreator);
+  useSyncedSceneState({
+    scene,
+    sceneLoaded,
+    isNonGMView: !isGM || isRemotePlayer || !isSceneCreator,
+    lastAppliedUpdatedAtRef,
+  });
+  usePlayerTokenPositions({ scene, sceneLoaded, isGM: isGM && isSceneCreator, isRemotePlayer });
+  const dmOnline = useDmOnline(sceneId, remotePlayerId);
+
+  if (scene === undefined) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-center text-foreground">
+        <p>Loading scene...</p>
+      </div>
+    );
+  }
+
+  if (scene === null) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-center text-foreground">
+        <p className="text-destructive">Scene unavailable</p>
+        <p>Sign in with a joined account, or use the invite link to join again.</p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <GameCanvas
+        key={`${sceneId}:${effectiveIsGM && isSceneCreator}:${isRemotePlayer}`}
+        mapUrl={scene.mapUrl}
+        isGM={effectiveIsGM && isSceneCreator}
+        sceneId={sceneId}
+        remotePlayerId={remotePlayerId}
+      />
+      {isRemotePlayer && sceneId && remotePlayerId ? (
+        <RemotePlayerHud
+          sceneId={sceneId}
+          playerId={remotePlayerId}
+          playerInfo={getRemotePlayerInfo(scene, remotePlayerId, isRemotePlayer)}
+          dmOnline={dmOnline}
+        />
+      ) : null}
+    </>
+  );
+}

@@ -18,17 +18,14 @@
     />
     <title>Dynamic Lighting for TV Table Battlemaps | Lighting VTT</title>
     <script>
-      // Discover the landing LCP image before React, without downloading it on
-      // scene/editor routes. Keep these candidates in sync with ProductShowcase.
+      // Only the landing encounter uses the temple drawing.
       if (window.location.pathname === "/") {
-        const showcase = document.createElement("link");
-        showcase.rel = "preload";
-        showcase.as = "image";
-        showcase.href = "/landing/temple-player-1600.webp";
-        showcase.imageSrcset = "/landing/temple-player-800.webp 800w, /landing/temple-player-1600.webp 1600w";
-        showcase.imageSizes = "(max-width: 760px) calc(100vw - 32px), (max-width: 1280px) calc(100vw - 80px), 1200px";
-        showcase.fetchPriority = "high";
-        document.head.appendChild(showcase);
+        const temple = document.createElement("link");
+        temple.rel = "preload";
+        temple.as = "image";
+        temple.href = "/landing/temple-ink-2400.webp";
+        temple.fetchPriority = "high";
+        document.head.appendChild(temple);
       }
     </script>
   </head>

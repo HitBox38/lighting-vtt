@@ -1,8 +1,14 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import { tokenInstanceSchema, tokenTemplateSchema } from "@shared/index";
+import {
+  isValidTokenPosition,
+  repairTokenPositions,
+  tokenInstanceSchema,
+  tokenTemplateSchema,
+} from "@shared/index";
 
 import { cloneSerializable } from "@/lib/clone";
+import { keepUnchanged } from "@/lib/keepUnchanged";
 import { buildTokenInstance, buildTokenTemplate, rollD20 } from "@/stores/tokenStore/helpers";
 import type { TokenStoreState } from "@/stores/tokenStore/types";
 
@@ -41,7 +47,7 @@ export const useTokenStore = create<TokenStoreState>()(
         };
       }),
     addTokenInstance: (templateId, x, y) => {
-      if (!get().tokenTemplates.some((template) => template.id === templateId)) {
+      if (!isValidTokenPosition({ x, y }) || !get().tokenTemplates.some((template) => template.id === templateId)) {
         return "";
       }
       const token = buildTokenInstance(templateId, x, y);
@@ -55,8 +61,13 @@ export const useTokenStore = create<TokenStoreState>()(
         if (index === -1 || !current) {
           return state;
         }
+        const next = { ...current, ...partial };
+        // Drags and live updates keep the last good position.
+        if (!isValidTokenPosition(next)) {
+          return state;
+        }
         const tokens = state.tokens.slice();
-        tokens[index] = tokenInstanceSchema.parse({ ...current, ...partial });
+        tokens[index] = tokenInstanceSchema.parse(next);
         return { tokens };
       }),
     removeTokenInstance: (id) =>
@@ -94,12 +105,18 @@ export const useTokenStore = create<TokenStoreState>()(
     loadSceneTokens: (tokenTemplates, tokens) => {
       set({
         tokenTemplates: cloneSerializable(tokenTemplates),
-        tokens: cloneSerializable(tokens),
+        tokens: cloneSerializable(repairTokenPositions(tokens)),
         placementTemplateId: null,
+        hoveredTokenId: null,
       });
     },
     applySyncedTokens: (tokenTemplates, tokens) => {
-      set({ tokenTemplates, tokens });
+      set((state) => ({
+        // Always the new array: it makes useTokenTextures retry images that failed to load.
+        tokenTemplates,
+        tokens: keepUnchanged(state.tokens, tokens),
+        hoveredTokenId: tokens.some((token) => token.id === state.hoveredTokenId) ? state.hoveredTokenId : null,
+      }));
     },
   })),
 );

@@ -46,7 +46,7 @@ flow or automatic deletion of application data when a Clerk account is deleted.
 
 - **Frontend**: React 19 with TypeScript 7
 - **Build Tool**: Vite
-- **Runtime**: Bun 1.4.2
+- **Runtime**: Bun 1.5.0
 - **State Management**: Zustand
 - **UI Framework**: TailwindCSS + shadcn/ui
 - **Rendering Engine**: Pixi.js v8 + @pixi/react
@@ -56,7 +56,7 @@ flow or automatic deletion of application data when a Clerk account is deleted.
 
 ### Prerequisites
 
-- [Bun](https://bun.com/) 1.4.2 (run `bun upgrade` to update your installation)
+- [Bun](https://bun.com/) 1.5.0 (run `bun upgrade` to update your installation)
 - Node.js 24 LTS (for tooling compatibility)
 
 ### Installation
@@ -91,7 +91,7 @@ bun run build
 ### Dependency tooling
 
 Bun is the package manager; commit `bun.lock` when updating dependencies. The
-`packageManager` field and the project Bun dependency track Bun 1.4.2.
+`packageManager` field and the project Bun dependency track Bun 1.5.0.
 
 `bun run build` uses TypeScript 7 (`tsc`). The `typescript` package name aliases
 `@typescript/typescript6` so ESLint and other compiler-API consumers use the
@@ -99,18 +99,36 @@ compatible TypeScript 6 API. `@typescript/native` supplies TypeScript 7 without
 an executable name collision. Vite 8 uses Rolldown, with the Babel React Compiler
 preset enabled for production builds as well as development.
 
-Checks: `bun run lint`, `bun run test:workshop`, `bun run build`, and
-`bunx --no-install tsc --noEmit -p convex/tsconfig.json`.
+Checks: `bun run check` runs the type checks (app and Convex), lint, tests, and
+a throwaway production bundle in parallel, and prints output only for failures.
 
-Workpool upgrade rollback: once Workpool 0.4 has stored large job payloads,
-rollback requires at least 0.3.2; do not redeploy 0.3.0 against that data.
+Workpool upgrade: 0.5 changes the queue format, so a deployment that has run it
+cannot go back to 0.4. When upgrading a deployment from a version before 0.4.15,
+first deploy 0.4.15 and run
+`bunx convex run --component thumbnailWorkpool migrations:backfillPendingStartIds`.
 See the [Workpool changelog](https://github.com/get-convex/workpool/blob/main/CHANGELOG.md).
+
+Keep `@babel/core` on version 7 until `babel-plugin-react-compiler` supports Babel 8.
+With Babel 8 it skips some components without an error, including the main scene layers;
+`tests/reactCompiler.test.ts` checks for that.
 
 ### Preview Production Build
 
 ```bash
 bun run preview
 ```
+
+### Screenshots without a backend
+
+```bash
+node scripts/preview/shot.mjs home scene join scene@390x844 library@1440x900@light
+```
+
+This serves the app with sample data in place of Clerk and Convex, screenshots every
+page into `.tmp/shots` in one browser, and prints console errors. It needs Edge
+(Windows) or Chrome; set `PREVIEW_BROWSER` to use another Playwright channel.
+`node scripts/preview/serve.mjs` only serves the pages, and stops after 30 minutes.
+The sample data is in `scripts/preview/stubs/convexReact.tsx`.
 
 ### Vercel previews
 
@@ -124,7 +142,7 @@ All frontend builds (including previews) require absolute HTTPS values for
 `VITE_PUBLIC_POSTHOG_HOST` when configured. Validation runs before bundling;
 the Vite development server still allows local HTTP endpoints.
 
-`vercel.json` pins the install to Bun 1.4.2 with a frozen lockfile and runs
+`vercel.json` pins the install to Bun 1.5.0 with a frozen lockfile and runs
 `convex deploy` before completing the deployment. Convex supplies both
 `VITE_CONVEX_URL` and `VITE_CONVEX_SITE_URL` to the frontend build, so uploads
 target the same backend as the rest of the app.
@@ -231,7 +249,7 @@ pause jobs and roll forward with a fix instead of redeploying that old code.
 ```
 src/
 ├── components/          # React components
-│   ├── LightingLayer.tsx    # Main lighting system component
+│   ├── organisms/LightingLayer/index.tsx    # Main lighting system component
 │   └── ...
 ├── hooks/              # Custom React hooks
 ├── stores/             # Zustand state stores

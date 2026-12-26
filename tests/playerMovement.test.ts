@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api } from "../convex/_generated/api";
+import { MAX_TOKEN_COORDINATE } from "../shared/index";
 
 const modules = {
   "../convex/_generated/server.ts": () => import("../convex/_generated/server"),
@@ -38,6 +39,37 @@ test("the authenticated player can move their assigned token during their turn",
   const { t, move, scene } = await setup();
   await t.withIdentity({ subject: "player" }).mutation(api.players.moveToken, move);
   expect((await scene())?.tokens?.[0]).toMatchObject({ x: 20, y: 30 });
+});
+
+test("token moves accept any finite position on or around the map", async () => {
+  const { t, move, scene } = await setup();
+  const player = t.withIdentity({ subject: "player" });
+  for (const position of [{ x: -250.5, y: -40 }, { x: 0, y: 0 }, { x: MAX_TOKEN_COORDINATE, y: -MAX_TOKEN_COORDINATE }]) {
+    await player.mutation(api.players.moveToken, { ...move, ...position });
+    expect((await scene())?.tokens?.[0]).toMatchObject(position);
+  }
+});
+
+test("token moves reject non-finite and out-of-range positions without writing", async () => {
+  const { t, move, scene } = await setup();
+  const player = t.withIdentity({ subject: "player" });
+  const before = await scene();
+  for (const value of [NaN, Infinity, -Infinity, MAX_TOKEN_COORDINATE + 1, -MAX_TOKEN_COORDINATE - 1, Number.MAX_VALUE]) {
+    for (const axis of ["x", "y"]) {
+      await expect(player.mutation(api.players.moveToken, { ...move, [axis]: value })).rejects.toThrow("Invalid token position");
+      expect(await scene()).toEqual(before);
+    }
+  }
+});
+
+test("saving a scene stores usable token positions and leaves valid ones alone", async () => {
+  const { t, sceneId, scene } = await setup();
+  const dm = t.withIdentity({ subject: "dm" });
+  const valid = [{ x: -250.5, y: 40 }, { x: MAX_TOKEN_COORDINATE, y: -MAX_TOKEN_COORDINATE }];
+  const unusable = [NaN, Infinity, -Infinity, MAX_TOKEN_COORDINATE + 1].flatMap((value) => [{ x: value, y: 5 }, { x: 5, y: value }]);
+  const tokens = [...valid, ...unusable].map((position, index) => ({ id: `token-${index}`, templateId: "template", ...position, hidden: true }));
+  await dm.mutation(api.scenes.update, { id: sceneId, creatorId: "dm", lights: [], mirrors: [], tokenTemplates: [], tokens });
+  expect((await scene())?.tokens).toEqual(tokens.map((token, index) => index < valid.length ? token : { ...token, x: 100, y: 100 }));
 });
 
 test("legacy guest entries without a private session cannot be reclaimed using their public ID", async () => {
@@ -124,6 +156,34 @@ test("authenticated guests still need their turn and the requested token assignm
   const active = await scene();
   await expect(t.mutation(api.players.moveToken, { ...guestMove, tokenId: "other-token" })).rejects.toThrow("not assigned");
   expect(await scene()).toEqual(active);
+});
+
+test("a hidden token cannot be moved and answers like an unassigned one", async () => {
+  const { t, sceneId, move, guestMove, scene } = await setupGuest();
+  const signedIn = t.withIdentity({ subject: "player" });
+  const setTokens = (tokens: { id: string; templateId: string; x: number; y: number; hidden?: boolean }[]) =>
+    t.run((ctx) => ctx.db.patch(sceneId, { tokens }));
+  const token = { id: "token", templateId: "template", x: 0, y: 0 };
+  const failure = async (run: Promise<unknown>) => {
+    try { await run; } catch (error) { return (error as Error).message; }
+    throw new Error("Expected a rejection");
+  };
+  for (const [caller, args] of [[signedIn, move], [t, guestMove]] as const) {
+    await setTokens([token]);
+    await caller.mutation(api.players.moveToken, args);
+    const unassigned = await failure(caller.mutation(api.players.moveToken, { ...args, tokenId: "other-token" }));
+    expect(unassigned).toContain("not assigned");
+    // Hidden after the player saw it, then deleted while still assigned.
+    for (const tokens of [[{ ...token, hidden: true }], []]) {
+      await setTokens(tokens);
+      const before = await scene();
+      expect(await failure(caller.mutation(api.players.moveToken, args))).toBe(unassigned);
+      expect(await scene()).toEqual(before);
+    }
+    await setTokens([{ ...token, hidden: false }]);
+    await caller.mutation(api.players.moveToken, args);
+    expect((await scene())?.tokens?.[0]).toMatchObject({ x: 20, y: 30 });
+  }
 });
 
 test("new anonymous joins require a well-formed credential before any write", async () => {

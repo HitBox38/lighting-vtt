@@ -1,6 +1,7 @@
 import { canReadScene } from "./lib/sceneAuth";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import { repairTokenPositions } from "../shared/index";
 import {
   effectInstanceValidator,
   lightValidator,
@@ -10,9 +11,10 @@ import {
   tokenTemplateValidator,
   tokenInstanceValidator,
 } from "./schema";
-import { assertCreatorMatchesIdentity } from "./lib/auth";
+import { creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./lib/sceneAuth";
+import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
-import { limitSceneWrite } from "./lib/spamProtection";
+import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGTH, MAX_SCENE_NAME_LENGTH } from "./lib/spamProtection";
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -31,13 +33,16 @@ export const getByCreatorId = query({
   },
 });
 
-/** Fetch a scene for its creator or a current authenticated player. */
+/** Fetch the full scene for its creator, or the player view for a current authenticated player. */
 export const getById = query({
   args: { id: v.id("scenes"), playerId: v.optional(v.string()), guestToken: v.optional(v.string()) },
-  returns: v.union(sceneDocValidator, v.null()),
+  returns: v.union(creatorSceneValidator, playerSceneValidator, v.null()),
   handler: async (ctx, args) => {
     const scene = await ctx.db.get(args.id);
-    return scene && await canReadScene(ctx, scene, args) ? scene : null;
+    if (!scene || !await canReadScene(ctx, scene, args)) return null;
+    return scene.creatorId === await getCurrentUserIdOrNull(ctx)
+      ? { ...scene, isCreator: true as const }
+      : toPlayerScene(scene);
   },
 });
 
@@ -55,6 +60,12 @@ export const create = mutation({
   returns: v.id("scenes"),
   handler: async (ctx, args) => {
     await assertCreatorMatchesIdentity(ctx, args.creatorId);
+    if (args.name.length > MAX_SCENE_NAME_LENGTH) {
+      throw new ConvexError(`Scene names must be at most ${MAX_SCENE_NAME_LENGTH} characters.`);
+    }
+    if (args.mapUrl.length > MAX_MAP_URL_LENGTH) {
+      throw new ConvexError("The map image address is too long.");
+    }
     await limitSceneWrite(ctx, "createScene", args.creatorId);
     return await ctx.db.insert("scenes", {
       creatorId: args.creatorId,
@@ -95,17 +106,20 @@ export const update = mutation({
     if (scene.creatorId !== args.creatorId) {
       throw new Error("Unauthorized: only the scene creator can update this scene");
     }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const effects = await assertSceneEffectInstances(ctx, scene, args.effects ?? [], "a scene");
-
-    await ctx.db.patch(args.id, {
+    const change = {
       lights: args.lights,
       mirrors: args.mirrors,
       effects,
       tokenTemplates: args.tokenTemplates,
-      tokens: args.tokens,
+      // Repair rather than refuse, so one bad token cannot block a DM's whole save.
+      tokens: repairTokenPositions(args.tokens),
       updatedAt: Date.now(),
-    });
+    };
+    assertSceneSize(scene, change);
+    await ctx.db.patch(args.id, change);
 
     return null;
   },
@@ -132,6 +146,7 @@ export const savePreset = mutation({
     if (scene.creatorId !== args.creatorId) {
       throw new Error("Unauthorized: only the scene creator can modify presets");
     }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const preset = {
       ...args.preset,
@@ -145,6 +160,7 @@ export const savePreset = mutation({
     } else {
       updatedPresets.push(preset);
     }
+    assertSceneSize(scene, { presets: updatedPresets });
 
     await ctx.db.patch(args.id, {
       presets: updatedPresets,
@@ -172,10 +188,12 @@ export const deletePreset = mutation({
     if (scene.creatorId !== args.creatorId) {
       throw new Error("Unauthorized: only the scene creator can modify presets");
     }
+    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
 
     const updatedPresets = scene.presets.filter((p) => p.id !== args.presetId);
+    // Already gone, for example deleted in another tab.
     if (updatedPresets.length === scene.presets.length) {
-      throw new Error("Preset not found");
+      return null;
     }
 
     await ctx.db.patch(args.id, {

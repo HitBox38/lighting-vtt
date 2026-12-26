@@ -2,7 +2,7 @@ import { useEffect, type MutableRefObject } from "react";
 import type { Light, Mirror, TokenInstance, TokenTemplate } from "@shared/index";
 import type { EffectInstance } from "@shared/effects";
 
-import type { Doc } from "../../../../convex/_generated/dataModel";
+import type { SceneSnapshot } from "@/pages/ScenePage/types";
 import { useLightStore } from "@/stores/lightStore/lightStore";
 
 export function useSyncedSceneState({
@@ -11,7 +11,7 @@ export function useSyncedSceneState({
   isNonGMView,
   lastAppliedUpdatedAtRef,
 }: {
-  scene: Doc<"scenes"> | null | undefined;
+  scene: SceneSnapshot | null | undefined;
   sceneLoaded: boolean;
   isNonGMView: boolean;
   lastAppliedUpdatedAtRef: MutableRefObject<number | null>;

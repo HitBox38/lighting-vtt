@@ -196,6 +196,7 @@ export const sceneDocValidator = v.object({
   creatorId: v.string(),
   name: v.string(),
   mapUrl: v.string(),
+  thumbnailUrl: v.optional(v.string()),
   lights: v.array(lightValidator),
   mirrors: v.array(mirrorValidator),
   effects: v.optional(v.array(effectInstanceValidator)),
@@ -221,7 +222,17 @@ export default defineSchema({
     key: v.string(),
     ownerId: v.string(),
     url: v.string(),
+    /** Missing on files recorded before sizes were stored; those count as 0. */
+    size: v.optional(v.number()),
+    /** Kept after deletion so a repeated callback or delete changes nothing. */
+    deletedAt: v.optional(v.number()),
   }).index("by_key", ["key"]),
+  /** One small row per account: bytes stored, plus uploads that were started but not finished. */
+  uploadUsage: defineTable({
+    ownerId: v.string(),
+    usedBytes: v.number(),
+    reservations: v.array(v.object({ id: v.string(), bytes: v.number(), expiresAt: v.number() })),
+  }).index("by_ownerId", ["ownerId"]),
   effectThumbnails: defineTable({
     effectId: v.id("effects"),
     // Missing target is the legacy/latest job; published repair uses its own slot.
@@ -244,6 +255,8 @@ export default defineSchema({
     creatorId: v.string(),
     name: v.string(),
     mapUrl: v.string(),
+    /** Small picture of the map for library cards. Missing on older scenes until their creator opens them. */
+    thumbnailUrl: v.optional(v.string()),
     lights: v.array(lightValidator),
     mirrors: v.array(mirrorValidator),
     effects: v.optional(v.array(effectInstanceValidator)),
@@ -253,11 +266,29 @@ export default defineSchema({
     updatedAt: v.number(),
     inviteCode: v.optional(v.string()),
     players: v.optional(v.array(scenePlayerValidator)),
+    /** Legacy: heartbeats now go to `dmPresence`. Read only when a scene has no presence row. */
     dmLastSeen: v.optional(v.number()),
     activePlayerIds: v.optional(v.array(v.string())),
   })
     .index("by_creatorId", ["creatorId"])
     .index("by_inviteCode", ["inviteCode"]),
+
+  /** One row per scene, so a heartbeat neither reads nor rewrites the scene itself. */
+  dmPresence: defineTable({
+    sceneId: v.id("scenes"),
+    creatorId: v.string(),
+    lastSeen: v.number(),
+  }).index("by_sceneId", ["sceneId"]),
+
+  /**
+   * Signed-in players of a scene, so presence can authorize them without the scene.
+   * Rows are added when an account joins (or on the scene's first heartbeat) and
+   * deleted with the roster entry. The roster stays authoritative when a row is missing.
+   */
+  scenePlayerAccounts: defineTable({
+    sceneId: v.id("scenes"),
+    clerkUserId: v.string(),
+  }).index("by_sceneId_and_clerkUserId", ["sceneId", "clerkUserId"]),
 
   // Private capabilities never appear in a scene document or public player roster.
   guestPlayerSessions: defineTable({
@@ -302,19 +333,8 @@ export default defineSchema({
     .searchIndex("search_public_effects", { searchField: "publicSearchText", filterFields: ["visibility", "publicCategory"] })
     .index("by_author", ["authorId"])
     .index("by_author_and_name", ["authorId", "name"])
-    .index("by_visibility", ["visibility", "updatedAt"])
     .index("by_visibility_and_name", ["visibility", "name"])
-    .index("by_visibility_and_category", [
-      "visibility",
-      "category",
-      "updatedAt",
-    ])
     .index("by_author_and_category", ["authorId", "category", "updatedAt"])
-    .index("by_visibility_and_category_and_name", [
-      "visibility",
-      "category",
-      "name",
-    ])
     .index("by_author_and_category_and_name", [
       "authorId",
       "category",

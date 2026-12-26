@@ -1,0 +1,62 @@
+.map-source, .map-source > * { position: absolute; inset: 0; height: 100%; width: 100%; pointer-events: none; }
+.map-source { overflow: hidden; border-radius: 8px; }
+.sample-parchment {
+  background: radial-gradient(ellipse at 45% 58%, #ffe6b7, #d9b47c 60%, #9c714b);
+}
+.sample-parchment img {
+  top: -14%;
+  left: -22%;
+  height: auto;
+  width: 142%;
+  max-width: none;
+  mix-blend-mode: multiply;
+}
+
+/* The projected screen also runs in an empty window, without Tailwind or the app shell. */
+.bridge-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0b0c0c;
+}
+.bridge-map, .bridge-map > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bridge-frame[data-view=player] .bridge-map { transform: scale(1.49); transform-origin: 53% 12%; }
+.bridge-gate, .bridge-glow, .table-warden { position: absolute; pointer-events: none; }
+.bridge-glow { width: 100%; inset: 0; }
+.bridge-gate, .bridge-glow::after {
+  content: "";
+  position: absolute;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle closest-side, #fff4b9 0%, #ffa60fc9 10%, #ee620776 28%, #d8631029 57%, transparent);
+  aspect-ratio: 1;
+  width: 28%;
+  top: 40%;
+  left: 0;
+  translate: -50% -50%;
+}
+.bridge-gate {
+  left: 58.7%;
+  top: 17.7%;
+  width: 24%;
+  background: radial-gradient(#90fff5 0%, #00a29822 12%, #11e0d554 24%, #00a29722 36%, transparent 67%);
+}
+.bridge-gate[data-open=true] { opacity: 1; filter: brightness(1.7); }
+.bridge-gate[data-open=false] { opacity: .65; }
+.table-warden { left: 64%; top: 39.5%; width: 8.2%; translate: -50% -50%; }
+[data-revealed=true] > .bridge-map .table-warden::before {
+  content: "";
+  position: absolute;
+  inset: -110%;
+  z-index: -1;
+  background: radial-gradient(#ff4c2b, #db2b0e61 31%, transparent 69%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed=true] > .bridge-map .table-warden { animation: warden-appears .42s ease-out; }
+}
+@keyframes warden-appears {
+  from { opacity: 0; transform: scale(.65); }
+  60% { transform: scale(1.13); }
+  to { transform: scale(1); }
+}

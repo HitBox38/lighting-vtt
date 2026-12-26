@@ -53,6 +53,7 @@ export const ANALYTICS_EVENTS = {
   PlayersSheetOpened: "players_sheet_opened",
   PlayersInviteGenerated: "players_invite_generated",
   PlayersInviteRegenerated: "players_invite_regenerated",
+  PlayersInvitesTurnedOff: "players_invites_turned_off",
   PlayersInviteLinkCopied: "players_invite_link_copied",
   PlayersPlayerUpdated: "players_player_updated",
   PlayersPlayerRemoved: "players_player_removed",

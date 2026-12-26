@@ -32,6 +32,9 @@
   .workshop-stage { background-color: #141413; background-image: linear-gradient(#a8a29e0d 1px, transparent 1px), linear-gradient(90deg, #a8a29e0d 1px, transparent 1px); background-size: 24px 24px; }
 }
 
+/* Unlayered so it wins over the Button variant's own background utilities. */
+.workshop-panel .workshop-primary { @apply bg-amber-500 text-stone-950 hover:bg-amber-400; }
+
 @theme inline {
   --font-sans: "Outfit", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
@@ -76,6 +79,7 @@
 }
 
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.147 0.004 49.25);
@@ -114,6 +118,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.147 0.004 49.25);
   --foreground: oklch(0.985 0.001 106.423);
   --card: oklch(0.216 0.006 56.043);
