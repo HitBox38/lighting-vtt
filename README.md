@@ -249,7 +249,7 @@ pause jobs and roll forward with a fix instead of redeploying that old code.
 ```
 src/
 ├── components/          # React components
-│   ├── LightingLayer.tsx    # Main lighting system component
+│   ├── organisms/LightingLayer/index.tsx    # Main lighting system component
 │   └── ...
 ├── hooks/              # Custom React hooks
 ├── stores/             # Zustand state stores

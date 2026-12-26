@@ -18,7 +18,7 @@ Object.defineProperty(globalThis, "window", { value: {
     },
   },
 } });
-const { CookieConsent } = await import("../../src/components/organisms/CookieConsent/CookieConsent");
+const { CookieConsent } = await import("../../src/components/organisms/CookieConsent");
 const { useCookieConsentStore, readCookieConsent } = await import("../../src/stores/cookieConsentStore");
 const html = renderToStaticMarkup(<MemoryRouter initialEntries={["/scene"]}><CookieConsent /></MemoryRouter>);
 const floating = renderToStaticMarkup(<MemoryRouter initialEntries={["/"]}><CookieConsent /></MemoryRouter>);
@@ -34,7 +34,7 @@ mock.module("../../src/pages/LandingPage/components/ProductShowcase", () => ({ P
 mock.module("../../src/pages/LandingPage/components/MirrorChamber", () => ({ MirrorChamber: empty }));
 mock.module("../../src/pages/LandingPage/components/MapStudio", () => ({ MapStudio: empty }));
 mock.module("../../src/pages/LandingPage/components/LandingStory", () => ({ LandingStory: empty, LandingFooter: empty }));
-const { LandingPage } = await import("../../src/pages/LandingPage/LandingPage");
+const { LandingPage } = await import("../../src/pages/LandingPage");
 const landing = renderToStaticMarkup(<MemoryRouter initialEntries={["/"]}><LandingPage /></MemoryRouter>);
 if (saved === "accepted" || saved === "rejected") {
   assert.doesNotMatch(landing, /id="cookie-consent"/);
