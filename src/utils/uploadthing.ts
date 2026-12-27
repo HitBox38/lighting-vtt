@@ -26,12 +26,15 @@ const helpers = generateReactHelpers<UploadRouter>({
   url: `${CONVEX_URL}/api/uploadthing`,
 });
 
-function useImageUploadPreparation(beforeUpload?: Parameters<typeof prepareImageUploads>[1]) {
+/** Longest side of a token picture. */
+const MAX_TOKEN_SIDE = 1024;
+
+function useImageUploadPreparation(beforeUpload?: Parameters<typeof prepareImageUploads>[1], maxSide?: number) {
   const [isPreparing, setIsPreparing] = useState(false);
   const onBeforeUploadBegin = async (files: File[]) => {
     setIsPreparing(true);
     try {
-      return await prepareImageUploads(files, beforeUpload);
+      return await prepareImageUploads(files, beforeUpload, maxSide);
     } finally {
       setIsPreparing(false);
     }
@@ -63,7 +66,10 @@ export function useUploadThing(
   const stopping = useRef<Promise<unknown> | undefined>(undefined);
   const [isUploading, setIsUploading] = useState(false);
   const [controller, setController] = useState(() => new AbortController());
-  const { onBeforeUploadBegin } = useImageUploadPreparation(options?.onBeforeUploadBegin);
+  const { onBeforeUploadBegin } = useImageUploadPreparation(
+    options?.onBeforeUploadBegin,
+    purpose === "token" ? MAX_TOKEN_SIDE : undefined,
+  );
   const finish = (error?: unknown) => {
     const current = operation.current;
     if (!current) return;
