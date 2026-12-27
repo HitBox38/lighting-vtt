@@ -183,6 +183,19 @@ export async function uploadThumbnail(
   }
 }
 
+/** Uploads the files of `cutMapTiles` in one request. `onBegin` runs once the server has opened a tile set for them. */
+export async function uploadMapTiles(
+  sceneId: string,
+  size: { width: number; height: number },
+  files: File[],
+  getToken: Parameters<typeof authenticatedUploadHeaders>[0],
+  onBegin: () => void,
+) {
+  await helpers.uploadFiles("mapTileUploader", {
+    files, input: { sceneId, width: size.width, height: size.height }, headers: authenticatedUploadHeaders(getToken), onUploadBegin: onBegin,
+  });
+}
+
 /** Gives a scene its thumbnail once that has arrived. Never rejects; a thumbnail the scene cannot use is deleted. */
 export function useStoreThumbnail() {
   const deleteFile = useDeleteUploadedFile();

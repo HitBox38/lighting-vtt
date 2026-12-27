@@ -51,13 +51,14 @@ function releaseClosed() {
  * map and token images of closed scenes, except recent ones and images another canvas uses.
  * Pass the returned function each Pixi app the canvas creates.
  */
-export function useSceneImages(mapUrl: string) {
+export function useSceneImages(mapUrl: string, overviewUrl?: string) {
   const imagesRef = useRef(new Set<string>());
 
   useEffect(() => {
     const images = imagesRef.current;
     canvases.add(images);
     images.add(mapUrl);
+    if (overviewUrl) images.add(overviewUrl);
     const addTokenImages = ({ tokenTemplates }: { tokenTemplates: { imageUrl: string }[] }) => {
       for (const { imageUrl } of tokenTemplates) images.add(imageUrl + TOKEN_SUFFIX);
     };
@@ -65,7 +66,7 @@ export function useSceneImages(mapUrl: string) {
     addTokenImages(useTokenStore.getState());
     releaseClosed();
     return useTokenStore.subscribe(addTokenImages);
-  }, [mapUrl]);
+  }, [mapUrl, overviewUrl]);
 
   return (app: PixiApplication) => {
     const close = () => setTimeout(() => {

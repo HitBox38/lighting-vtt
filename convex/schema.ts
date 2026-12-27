@@ -233,6 +233,29 @@ export default defineSchema({
     usedBytes: v.number(),
     reservations: v.array(v.object({ id: v.string(), bytes: v.number(), expiresAt: v.number() })),
   }).index("by_ownerId", ["ownerId"]),
+  /** At most one row per scene whose large map is cut into tiles, plus discarded ones waiting for deletion. Players only get a set that is `ready`. See mapTiles.ts. */
+  mapTiles: defineTable({
+    sceneId: v.id("scenes"),
+    ownerId: v.string(),
+    width: v.number(),
+    height: v.number(),
+    status: v.union(v.literal("uploading"), v.literal("ready"), v.literal("discarded")),
+    reservationId: v.string(),
+    /** Set when ready: where the files are, and each file's key in the order of `mapTileGrid`. */
+    baseUrl: v.optional(v.string()),
+    keys: v.optional(v.array(v.string())),
+  }).index("by_sceneId", ["sceneId"]),
+  /**
+   * Files of tile sets that are not ready yet. Apart from `uploadedFiles`, so hundreds of completion
+   * callbacks do not all rewrite the account's `uploadUsage` row, and no tile can be deleted by itself.
+   */
+  mapTileFiles: defineTable({
+    setId: v.id("mapTiles"),
+    index: v.number(),
+    key: v.string(),
+    url: v.string(),
+    size: v.number(),
+  }).index("by_setId_and_index", ["setId", "index"]),
   effectThumbnails: defineTable({
     effectId: v.id("effects"),
     // Missing target is the legacy/latest job; published repair uses its own slot.

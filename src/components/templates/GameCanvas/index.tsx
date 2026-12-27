@@ -22,6 +22,7 @@ import { useAllowedTokenIds } from "@/components/templates/GameCanvas/hooks/useA
 import { useCanvasInteraction } from "@/components/templates/GameCanvas/hooks/useCanvasInteraction";
 import { useMapTexture } from "@/components/templates/GameCanvas/hooks/useMapTexture";
 import { useCanvasAnalytics } from "./hooks/useCanvasAnalytics";
+import { useMapTileBackfill } from "@/components/templates/GameCanvas/hooks/useMapTileBackfill";
 import { useOverlayMenus } from "@/components/templates/GameCanvas/hooks/useOverlayMenus";
 import { usePendingEffectPlacement } from "@/components/templates/GameCanvas/hooks/usePendingEffectPlacement";
 import { useRemoteTokenMove } from "@/components/templates/GameCanvas/hooks/useRemoteTokenMove";
@@ -47,6 +48,7 @@ export function GameCanvas({
   sceneId,
   needsThumbnail = false,
   thumbnailUrl,
+  mapTiles = null,
 }: GameCanvasProps) {
   const workshopOpen = useWorkshopStore((s) => s.open);
   const placingEffect = useWorkshopStore((s) => s.pending !== null);
@@ -84,12 +86,16 @@ export function GameCanvas({
     observer.observe(inset);
     return () => observer.disconnect();
   }, []);
-  const releaseImagesAfter = useSceneImages(mapUrl);
-  const { mapTexture, mapFailed } = useMapTexture(mapUrl);
   const [openedMapUrl] = useState(mapUrl);
+  // Tiles that become ready while the scene is open are for the next visit: this one already has the whole map.
+  const [openedTiles] = useState(mapTiles);
+  const tiles = typeof openedTiles === "object" && mapUrl === openedMapUrl ? openedTiles : null;
+  const releaseImagesAfter = useSceneImages(mapUrl, tiles ? tiles.baseUrl + tiles.keys[0] : undefined);
+  const { mapTexture, mapFailed, tiled } = useMapTexture(mapUrl, tiles);
   // The thumbnail belongs to the map this scene was opened with, never to one that replaced it.
   const mapPreview = mapTexture || mapUrl !== openedMapUrl ? null : getMapPreview(thumbnailUrl);
   useThumbnailBackfill(needsThumbnail && sceneId ? sceneId : null, mapTexture);
+  useMapTileBackfill(isGM && openedTiles === "missing" && sceneId ? sceneId : null, mapTexture);
   const [rendererReady, setRendererReady] = useState(false);
   useCanvasAnalytics(sceneId, rendererReady, mapTexture !== null, mapFailed);
   const menus = useOverlayMenus();
@@ -125,6 +131,7 @@ export function GameCanvas({
           viewportSize={viewportSize}
           mapTexture={mapTexture}
           mapPreview={mapPreview}
+          mapTiles={tiled ? tiles : null}
           isGM={isGM}
           containerRef={interaction.attachContainer}
           onAppInit={(app) => { interaction.handleAppInit(app); releaseImagesAfter(app); setRendererReady(true); }}

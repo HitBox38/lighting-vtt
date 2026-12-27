@@ -14,6 +14,7 @@ mock.module("@posthog/react", () => ({ usePostHog: () => ({ capture: nothing }) 
 mock.module("sonner", () => ({ toast: nothing }));
 mock.module("../../src/lib/convex", () => ({ convexClient: {} }));
 mock.module("../../src/lib/hooks/useSceneQuery", () => ({ useSceneQuery: () => scene }));
+mock.module("../../src/pages/ScenePage/hooks/useMapTiles", () => ({ useMapTiles: () => null }));
 mock.module("../../src/components/templates/GameCanvas", () => ({ GameCanvas: (props: GameCanvasProps) => { canvas = props; return null; } }));
 mock.module("../../src/components/organisms/RemotePlayerHud", () => ({ RemotePlayerHud: () => null }));
 mock.module("../../src/pages/ScenePage/hooks/useLoadScene", () => ({ useLoadScene: () => ({ sceneLoaded: true, lastAppliedUpdatedAtRef: { current: null } }) }));
