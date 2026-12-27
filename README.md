@@ -121,7 +121,7 @@ With Babel 8 it skips some components without an error, including the main scene
 Off unless `MAP_TILES=true` is set in the Convex environment. Then a map longer than 4096 px opens
 as a 2048 px overview, and the 512 px tiles in view load on top of it. They come from the full map
 or, when zoomed out, from a copy at half its size (and at a quarter for maps over 10240 px). Smaller
-maps never change.
+maps never change, and neither do maps that need more than 321 files, such as a square one over 8192 px.
 
 - **Making tiles:** when the creator opens such a scene on a computer, the page cuts the map it
   already has in memory, in the background, and uploads the files. Phones and tablets never cut.
@@ -133,8 +133,8 @@ maps never change.
   has arrived for 5 to 10 minutes because the tab was closed. The browser does not wait for the
   callbacks: the server shows the tiles when the last one is in.
 - **Memory:** `src/components/templates/GameCanvas/mapTileLayer.ts` has the limits, 64 MB of tiles
-  on touch devices and 192 MB on others. On touch devices the tiles on the screen may take up to
-  112 MB. A view that could need more comes from the smaller copy.
+  on touch devices and 192 MB on others. A view that could need more comes from the smaller copy, so
+  on phones and tablets it is a little softer just past the zoom where the full map would be needed.
 - **Limits:** custom effects that call `sampleMap()` see the overview. Safari cannot encode WebP,
   so a creator who only uses Safari gets no tiles, and neither do maps with see-through parts.
 

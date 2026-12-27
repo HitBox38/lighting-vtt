@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { mapTileGrid } from "../shared/mapTiles";
+import { mapTileGrid, MAX_TILE_FILES } from "../shared/mapTiles";
 import { registerRateLimiter } from "./helpers/rateLimiter";
 
 const modules = {
@@ -104,8 +104,10 @@ test("only maps longer than 4096 px get tiles, which cover the whole map", () =>
     { width: 4096, height: 2731, columns: 8, rows: 6, firstFile: 177 },
   ] });
   expect(mapTileGrid(16384, 1)?.levels.map(({ height }) => height)).toEqual([1, 1, 1]);
-  // The most files the upload route takes.
-  expect(mapTileGrid(16384, 16384)?.fileCount).toBe(1345);
+  // Larger maps keep the original.
+  expect(mapTileGrid(8192, 8192)?.fileCount).toBe(MAX_TILE_FILES);
+  expect(mapTileGrid(16384, 1200)?.fileCount).toBe(137);
+  for (const [width, height] of [[8193, 8192], [8192, 8193], [16384, 16384]]) expect(mapTileGrid(width, height)).toBeNull();
 });
 
 test("finished tiles count once toward storage, and only people in the scene can read them", async () => {

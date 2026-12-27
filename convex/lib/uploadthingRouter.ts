@@ -3,7 +3,7 @@
 import { createUploadthing, UploadThingError, type FileRouter } from "uploadthing/server";
 import type { RateLimitReturns } from "@convex-dev/rate-limiter";
 import { z } from "zod";
-import { mapTileGrid } from "../../shared/mapTiles";
+import { mapTileGrid, MAX_TILE_FILES } from "../../shared/mapTiles";
 
 type CompletedUpload = { key: string; ownerId: string; url: string; size: number; reservationId?: string };
 type UploadLimit = "uploadFile" | "uploadThumbnail" | "uploadMapTiles";
@@ -78,7 +78,7 @@ export function createUploadRouter(
      * All files of one map in one request. File `n` of `mapTileGrid` is called `n.webp`. The browser does not
      * wait for the callback of each file, which takes longer than sending it; `mapTiles.finish` waits for them all.
      */
-    mapTileUploader: f({ "image/webp": { maxFileSize: "4MB", maxFileCount: 1345 } }, { awaitServerData: false })
+    mapTileUploader: f({ "image/webp": { maxFileSize: "4MB", maxFileCount: MAX_TILE_FILES } }, { awaitServerData: false })
       .input(z.object({ sceneId: z.string(), uploadId: z.string().max(64), width: z.number(), height: z.number() }))
       .middleware(async ({ files, input }) => {
         const ownerId = await requireAllowance("uploadMapTiles");
