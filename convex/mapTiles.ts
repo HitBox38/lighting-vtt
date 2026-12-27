@@ -124,6 +124,9 @@ export const finish = mutation({
   handler: async (ctx, args) => {
     const set = await findUpload(ctx, args);
     if (!set) throw new ConvexError("This scene has no map tiles to finish");
+    // A repeated call must not start a second row of checks.
+    if (set.sent) return null;
+    await ctx.db.patch(set._id, { sent: true });
     await settleSet(ctx, set, 2000);
     return null;
   },

@@ -133,7 +133,8 @@ maps never change.
   has arrived for 5 to 10 minutes because the tab was closed. The browser does not wait for the
   callbacks: the server shows the tiles when the last one is in.
 - **Memory:** `src/components/templates/GameCanvas/mapTileLayer.ts` has the limits, 64 MB of tiles
-  on touch devices and 192 MB on others. A view that needs more comes from the smaller copy.
+  on touch devices and 192 MB on others. On touch devices the tiles on the screen may take up to
+  112 MB. A view that could need more comes from the smaller copy.
 - **Limits:** custom effects that call `sampleMap()` see the overview. Safari cannot encode WebP,
   so a creator who only uses Safari gets no tiles, and neither do maps with see-through parts.
 

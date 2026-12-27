@@ -222,6 +222,9 @@ test("callbacks that arrive after the browser is done still finish the tiles", a
   await request("dm");
   for (let i = 0; i < FILES - 2; i++) await complete(i);
   await finish("dm");
+  await finish("dm");
+  // One from the start of the upload, and one from the first call.
+  expect(await scheduled("mapTiles:check")).toHaveLength(2);
   const waits = [];
   for (const late of [FILES - 1, FILES - 2]) {
     expect(await get("dm")).toBeNull();

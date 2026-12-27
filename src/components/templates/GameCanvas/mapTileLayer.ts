@@ -7,6 +7,8 @@ import { decodeImage } from "@/utils/decodeImage";
 const TILE_BYTES = TILE_SIZE * TILE_SIZE * 4;
 /** As much as a 4096 px map. */
 const TOUCH_MEMORY_LIMIT = 64 * 1024 * 1024;
+/** For the view alone. A 1366x1024 tablet at 2x needs up to 108 MB, a 412x915 phone at 3.5x 98 MB. */
+const TOUCH_VIEW_LIMIT = 112 * 1024 * 1024;
 /** A 4K screen shows up to 160 MB. */
 const DESKTOP_MEMORY_LIMIT = 192 * 1024 * 1024;
 /** Tiles being downloaded, decoded or waiting for the GPU. Each is decoded once, to 1 MB. */
@@ -18,21 +20,24 @@ const RETRY_MS = 1000;
 
 /**
  * Keeps the tiles that `layer`'s parent, the camera, shows in `layer`, plus one ring around them. They all
- * come from one level: the smallest with a pixel for every pixel of the screen. Tiles never take more GPU
- * memory than `memoryLimit`: when the view alone needs more, all of it comes from a smaller level, so no part
- * is softer than the rest. The overview lies underneath, for a tile that is late or missing.
+ * come from one level: the smallest with a pixel for every pixel of the screen. Tiles take at most
+ * `memoryLimit` on the GPU, or up to `viewLimit` while those on the screen need that. When a view could need
+ * more, all of it comes from a smaller level, so no part is softer than the rest. The overview lies underneath,
+ * for a tile that is late or missing.
  */
 export function createMapTileLayer(
   app: Application,
   layer: Container,
   { width, height, baseUrl, keys }: MapTileSet,
   memoryLimit = matchMedia("(pointer: coarse)").matches ? TOUCH_MEMORY_LIMIT : DESKTOP_MEMORY_LIMIT,
+  viewLimit = Math.max(memoryLimit, TOUCH_VIEW_LIMIT),
 ): () => void {
   const grid = mapTileGrid(width, height);
   if (!grid) return () => {};
   const { levels } = grid;
   const overviewScale = OVERVIEW_SIDE / Math.max(width, height);
   const maxTiles = Math.floor(memoryLimit / TILE_BYTES);
+  const maxViewTiles = Math.floor(viewLimit / TILE_BYTES);
   const { canvas } = app;
 
   /** On the GPU. The tile needed longest ago is first. The texture apart, because a destroyed sprite forgets it. */
@@ -59,7 +64,7 @@ export function createMapTileLayer(
   const alwaysFits = (level: MapTileLevel) => {
     const tileSize = sizeOnScreen(level);
     return Math.min(level.columns, Math.ceil(app.screen.width / tileSize) + 1)
-      * Math.min(level.rows, Math.ceil(app.screen.height / tileSize) + 1) <= maxTiles;
+      * Math.min(level.rows, Math.ceil(app.screen.height / tileSize) + 1) <= maxViewTiles;
   };
 
   /** Chooses the level and its tiles for where the camera is now. */
@@ -94,7 +99,7 @@ export function createMapTileLayer(
     // The map is off screen.
     if (inView.length === 0) return;
     wanted = found.sort((a, b) => Number(a.ring) - Number(b.ring) || a.distance - b.distance)
-      .slice(0, maxTiles).map(({ file }) => file);
+      .slice(0, Math.max(maxTiles, inView.length)).map(({ file }) => file);
   };
 
   const removeTile = (file: number) => {
@@ -103,6 +108,21 @@ export function createMapTileLayer(
     // The stage may have destroyed the sprite already, but never its texture.
     if (!sprite.destroyed) sprite.destroy();
     texture.destroy(true);
+  };
+
+  const isOnScreen = ({ sprite }: { sprite: Sprite }) => {
+    const { x, y, scale } = layer.parent!;
+    const left = x + sprite.x * scale.x;
+    const top = y + sprite.y * scale.y;
+    return left < app.screen.width && left + sprite.width * scale.x > 0 && top < app.screen.height && top + sprite.height * scale.y > 0;
+  };
+
+  /** Removes tiles that are not wanted, oldest first, until `limit` are left. */
+  const trim = (limit: number, keepOnScreen = false) => {
+    for (const [file, tile] of shown) {
+      if (shown.size <= limit) return;
+      if (!wanted.includes(file) && !(keepOnScreen && isOnScreen(tile))) removeTile(file);
+    }
   };
 
   const load = async (file: number) => {
@@ -151,8 +171,7 @@ export function createMapTileLayer(
   };
 
   const followCamera = () => {
-    if (!layer.parent) return;
-    const { x, y, scale } = layer.parent;
+    const { x, y, scale } = layer.parent!;
     const { resolution } = app.renderer;
     const next = [x, y, scale.x, app.screen.width, app.screen.height, resolution].join();
     if (next === camera) return;
@@ -182,11 +201,9 @@ export function createMapTileLayer(
   };
 
   const showTile = ({ file, image }: { file: number; image: ImageBitmap }) => {
-    // Whatever is decoded is wanted and of this level, and `wanted` fits the limit, so the first ones are not in view.
-    for (const old of shown.keys()) {
-      if (shown.size < maxTiles) break;
-      removeTile(old);
-    }
+    // Whatever is decoded is wanted and of this level. Tiles of another level that fill a gap on the screen stay if they can.
+    trim(Math.max(maxTiles, wanted.length) - 1, true);
+    trim(maxViewTiles - 1);
     const source = new ImageSource({ resource: image, alphaMode: "premultiply-alpha-on-upload" });
     app.renderer.texture.initSource(source);
     // Only the GPU's copy is needed from here on. A lost context loads the tile again.
@@ -206,12 +223,13 @@ export function createMapTileLayer(
   };
 
   const update = () => {
-    if (contextLost) return;
+    if (contextLost || !layer.parent) return;
     followCamera();
     for (const tile of decoded.splice(0, UPLOADS_PER_FRAME)) showTile(tile);
     hideOtherLevels();
     if (decoded.length > 0) requestFrame(app);
     loadWanted();
+    if (loading.size === 0) trim(Math.max(maxTiles, wanted.length));
   };
 
   const clear = () => {
