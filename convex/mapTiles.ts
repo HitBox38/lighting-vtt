@@ -42,7 +42,7 @@ export const get = query({
     if (ready?.baseUrl && ready.keys) {
       return { width: ready.width, height: ready.height, baseUrl: ready.baseUrl, keys: ready.keys };
     }
-    return sets.length === 0 && scene.creatorId === await getCurrentUserIdOrNull(ctx) ? "missing" : null;
+    return sets.every(({ status }) => status === "discarded") && scene.creatorId === await getCurrentUserIdOrNull(ctx) ? "missing" : null;
   },
 });
 
@@ -57,7 +57,8 @@ export const begin = internalMutation({
     if (mapTileGrid(args.width, args.height)?.fileCount !== args.fileCount || args.bytes > MAX_TILE_SET_BYTES) {
       return { refused: "These are not the tiles of a map" };
     }
-    if (await ctx.db.query("mapTiles").withIndex("by_sceneId", (q) => q.eq("sceneId", scene._id)).first()) {
+    // A discarded set only waits for its files to be deleted.
+    if (await findSet(ctx, scene._id, "uploading") || await findSet(ctx, scene._id, "ready")) {
       return { refused: "This map already has tiles, or another tab is making them" };
     }
     const reservationId = await reserveStorage(ctx, args.ownerId, args.bytes);

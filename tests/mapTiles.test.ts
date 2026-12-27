@@ -153,7 +153,6 @@ test("a partial upload is never shown, and its files are deleted even when the p
   await request("dm");
   for (const i of [0, 1, 2]) await complete(i);
   expect(await as("dm").mutation(api.mapTiles.finish, { sceneId })).toBe(false);
-  expect(await get("dm")).toBeNull();
   const [{ _id: setId }] = await sets();
   expect(await scheduled("deleteMapTiles")).toHaveLength(1);
   // One more was on its way.
@@ -177,6 +176,29 @@ test("a partial upload is never shown, and its files are deleted even when the p
   expect(deleted.at(-1)).toEqual(["key-4"]);
   expect(await get("dm")).toBe("missing");
   expect((await request("dm")).status).toBe(200);
+});
+
+test("a set whose files cannot be deleted does not stop the scene from getting tiles", async () => {
+  const { t, sceneId, as, request, complete, sets, get } = await setup();
+  await request("dm");
+  await complete(0, "old-0");
+  await as("dm").mutation(api.mapTiles.discard, { sceneId });
+  const [{ _id: oldId }] = await sets();
+  deleteSucceeds = false;
+  await t.action(internal.uploadthingActions.deleteMapTiles, { setId: oldId, attempt: 24 });
+  expect((await sets()).map(({ status }) => status)).toEqual(["discarded"]);
+
+  expect(await get("dm")).toBe("missing");
+  expect(await get("player")).toBeNull();
+  expect((await request("dm")).status).toBe(200);
+  expect(await get("dm")).toBeNull();
+  for (let i = 0; i < FILES; i++) await complete(i);
+  // The old set's cleanup leaves the new one alone.
+  deleteSucceeds = true;
+  await t.action(internal.uploadthingActions.deleteMapTiles, { setId: oldId });
+  expect(deleted).toEqual([["old-0"]]);
+  expect(await as("dm").mutation(api.mapTiles.finish, { sceneId })).toBe(true);
+  expect(await get("player")).toMatchObject(SIZE);
 });
 
 test("a tab closed halfway is cleaned up by itself, but never a finished set", async () => {

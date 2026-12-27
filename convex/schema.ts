@@ -233,7 +233,7 @@ export default defineSchema({
     usedBytes: v.number(),
     reservations: v.array(v.object({ id: v.string(), bytes: v.number(), expiresAt: v.number() })),
   }).index("by_ownerId", ["ownerId"]),
-  /** One row per scene whose large map is cut into tiles. Players only get a set that is `ready`. See mapTiles.ts. */
+  /** At most one row per scene whose large map is cut into tiles, plus discarded ones waiting for deletion. Players only get a set that is `ready`. See mapTiles.ts. */
   mapTiles: defineTable({
     sceneId: v.id("scenes"),
     ownerId: v.string(),
