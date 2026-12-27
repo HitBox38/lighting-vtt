@@ -17,6 +17,7 @@ import { PlayerCanvasControls } from "./components/PlayerCanvasControls";
 import { GameCanvasHud } from "@/components/templates/GameCanvas/components/GameCanvasHud";
 import { GameCanvasMenus } from "@/components/templates/GameCanvas/components/GameCanvasMenus";
 import { GameCanvasStage } from "@/components/templates/GameCanvas/components/GameCanvasStage";
+import { getMapPreview } from "@/components/templates/GameCanvas/helpers";
 import { useAllowedTokenIds } from "@/components/templates/GameCanvas/hooks/useAllowedTokenIds";
 import { useCanvasInteraction } from "@/components/templates/GameCanvas/hooks/useCanvasInteraction";
 import { useMapTexture } from "@/components/templates/GameCanvas/hooks/useMapTexture";
@@ -24,6 +25,8 @@ import { useCanvasAnalytics } from "./hooks/useCanvasAnalytics";
 import { useOverlayMenus } from "@/components/templates/GameCanvas/hooks/useOverlayMenus";
 import { usePendingEffectPlacement } from "@/components/templates/GameCanvas/hooks/usePendingEffectPlacement";
 import { useRemoteTokenMove } from "@/components/templates/GameCanvas/hooks/useRemoteTokenMove";
+import { useSceneImages } from "@/components/templates/GameCanvas/hooks/useSceneImages";
+import { useThumbnailBackfill } from "@/components/templates/GameCanvas/hooks/useThumbnailBackfill";
 import { useViewportSize } from "@/components/templates/GameCanvas/hooks/useViewportSize";
 import type { GameCanvasProps } from "@/components/templates/GameCanvas/types";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -42,6 +45,8 @@ export function GameCanvas({
   isGM = true,
   remotePlayerId,
   sceneId,
+  needsThumbnail = false,
+  thumbnailUrl,
 }: GameCanvasProps) {
   const workshopOpen = useWorkshopStore((s) => s.open);
   const placingEffect = useWorkshopStore((s) => s.pending !== null);
@@ -79,13 +84,18 @@ export function GameCanvas({
     observer.observe(inset);
     return () => observer.disconnect();
   }, []);
+  const releaseImagesAfter = useSceneImages(mapUrl);
   const { mapTexture, mapFailed } = useMapTexture(mapUrl);
+  const [openedMapUrl] = useState(mapUrl);
+  // The thumbnail belongs to the map this scene was opened with, never to one that replaced it.
+  const mapPreview = mapTexture || mapUrl !== openedMapUrl ? null : getMapPreview(thumbnailUrl);
+  useThumbnailBackfill(needsThumbnail && sceneId ? sceneId : null, mapTexture);
   const [rendererReady, setRendererReady] = useState(false);
   useCanvasAnalytics(sceneId, rendererReady, mapTexture !== null, mapFailed);
   const menus = useOverlayMenus();
   const { allowedTokenIds } = useAllowedTokenIds(sceneId, remotePlayerId);
   const handleRemoteTokenMove = useRemoteTokenMove(sceneId, remotePlayerId);
-  const interaction = useCanvasInteraction({ isGM, mapTexture, viewportSize });
+  const interaction = useCanvasInteraction({ isGM, mapTexture: mapTexture ?? mapPreview, viewportSize });
   const storeSceneId = useLightStore((state) => state.sceneId);
 
   const handlePlaceEffect = (effectId: string, version: number) =>
@@ -114,10 +124,10 @@ export function GameCanvas({
         <GameCanvasStage
           viewportSize={viewportSize}
           mapTexture={mapTexture}
+          mapPreview={mapPreview}
           isGM={isGM}
-          containerRef={interaction.containerRef}
-          spriteRef={interaction.spriteRef}
-          onAppInit={(app) => { interaction.handleAppInit(app); setRendererReady(true); }}
+          containerRef={interaction.attachContainer}
+          onAppInit={(app) => { interaction.handleAppInit(app); releaseImagesAfter(app); setRendererReady(true); }}
           sizeEditTokenId={menus.sizeEditTokenId}
           onCloseSizeEdit={menus.handleCloseTokenSizeEdit}
           onOpenLightContextMenu={menus.handleOpenLightContextMenu}

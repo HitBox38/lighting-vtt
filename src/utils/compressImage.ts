@@ -1,4 +1,8 @@
+import { decodeImage } from "@/utils/decodeImage";
+
 const MIN_COMPRESSION_BYTES = 1024 * 1024;
+// Most token art is a PNG far below 1 MB.
+const MIN_PNG_COMPRESSION_BYTES = 32 * 1024;
 const MAX_CANVAS_PIXELS = 32 * 1024 * 1024;
 
 // APNG uses image/png too. Its animation control chunk must precede IDAT.
@@ -24,35 +28,65 @@ async function isStaticImage(file: File): Promise<boolean> {
   return false;
 }
 
-/** Best-effort upload optimization; retain the original unless we save at least 10%. */
-export async function compressImage(file: File): Promise<File> {
+async function drawToBlob(
+  image: ImageBitmap, width: number, height: number, type: string, quality: number,
+): Promise<Blob | null> {
+  const canvas = document.createElement("canvas");
+  try {
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, type, quality); });
+    // Browsers without an encoder for `type` can silently return PNG instead.
+    return blob?.type === type ? blob : null;
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+/**
+ * Best-effort upload optimization; retain the original unless we save at least 10%, or 75% below 1 MB.
+ * An image longer than `maxSide` is also shrunk to it.
+ */
+export async function compressImage(file: File, maxSide = Infinity): Promise<File> {
+  const isPng = file.type === "image/png";
   if (
-    file.size < MIN_COMPRESSION_BYTES ||
-    (file.type !== "image/png" && file.type !== "image/jpeg") ||
+    file.size < (isPng || maxSide < Infinity ? MIN_PNG_COMPRESSION_BYTES : MIN_COMPRESSION_BYTES) ||
+    (!isPng && file.type !== "image/jpeg") ||
     typeof createImageBitmap !== "function" ||
     typeof document === "undefined"
   ) return file;
 
   let bitmap: ImageBitmap | undefined;
-  let canvas: HTMLCanvasElement | undefined;
   try {
     if (!await isStaticImage(file)) return file;
-    bitmap = await createImageBitmap(file);
-    // Keep map coordinates and fine grid detail intact: never downscale.
+    bitmap = await decodeImage(file);
+    // Keep map coordinates and fine grid detail intact: never downscale without a `maxSide`.
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const isShrunk = scale < 1;
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
     // Avoid allocating another large pixel buffer for unusually large maps.
-    if (bitmap.width * bitmap.height > MAX_CANVAS_PIXELS) return file;
-    canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext("2d");
-    if (!context) return file;
-    context.drawImage(bitmap, 0, 0);
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas!.toBlob(resolve, "image/webp", 0.9);
-    });
-    // Browsers without WebP encoding can silently return PNG instead.
-    if (!blob || blob.type !== "image/webp" || blob.size > file.size * 0.9) return file;
-    return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.webp`, {
+    if (width * height > MAX_CANVAS_PIXELS) return file;
+    const isSmall = file.size < MIN_COMPRESSION_BYTES;
+    // Flat pictures pack this well as PNG. Encoding a large flat map only to discard the result takes seconds.
+    const isFlat = isPng && isSmall && file.size < bitmap.width * bitmap.height / 4;
+    if (!isShrunk && isSmall && (isFlat || !isPng)) return file;
+    if (isShrunk) {
+      // Firefox skips pixels when the canvas itself shrinks a picture this much.
+      const small = await createImageBitmap(bitmap, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+      bitmap.close();
+      bitmap = small;
+    }
+    let blob = isShrunk && isFlat ? null : await drawToBlob(bitmap, width, height, "image/webp", 0.9);
+    // Safari cannot encode WebP.
+    if (isShrunk) blob ??= await drawToBlob(bitmap, width, height, file.type, 0.9);
+    // Lossy WebP blurs pixel art, flat icons and small text. PNG packs those well, so they shrink less than painted art.
+    if (!blob || blob.size > file.size * (isShrunk ? 1 : isSmall ? 0.25 : 0.9)) return file;
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.${blob.type.slice("image/".length)}`, {
       type: blob.type,
       lastModified: file.lastModified,
     });
@@ -61,17 +95,46 @@ export async function compressImage(file: File): Promise<File> {
     return file;
   } finally {
     bitmap?.close();
-    if (canvas) canvas.width = canvas.height = 0;
+  }
+}
+
+/** Longest side of a library card picture: a card is about 336 CSS pixels wide. */
+const THUMBNAIL_SIZE = 640;
+
+/** A small still picture of a map, with the map's own size. Throws or returns null when this browser cannot make one. */
+export async function createThumbnail(
+  source: Blob | ImageBitmap | HTMLImageElement,
+): Promise<{ file: File; mapWidth: number; mapHeight: number } | null> {
+  const map = source instanceof Blob ? await decodeImage(source) : source;
+  let small: ImageBitmap | undefined;
+  try {
+    const scale = Math.min(1, THUMBNAIL_SIZE / Math.max(map.width, map.height));
+    const width = Math.max(1, Math.round(map.width * scale));
+    const height = Math.max(1, Math.round(map.height * scale));
+    // Shrinking a large map on the canvas itself would freeze the page.
+    small = await createImageBitmap(map, { resizeWidth: width, resizeHeight: height, resizeQuality: "high" });
+    // Safari cannot encode WebP.
+    const blob = await drawToBlob(small, width, height, "image/webp", 0.8)
+      ?? await drawToBlob(small, width, height, "image/jpeg", 0.8);
+    return blob && {
+      file: new File([blob], `thumbnail.${blob.type.slice("image/".length)}`, { type: blob.type }),
+      mapWidth: map.width,
+      mapHeight: map.height,
+    };
+  } finally {
+    small?.close();
+    if (map !== source) (map as ImageBitmap).close();
   }
 }
 
 export async function prepareImageUploads(
   files: File[],
   beforeUpload?: (files: File[]) => Promise<File[]> | File[],
+  maxSide?: number,
 ): Promise<File[]> {
   const selected = await beforeUpload?.(files) ?? files;
   const prepared: File[] = [];
   // Bound peak canvas memory when used by a multi-file upload component.
-  for (const file of selected) prepared.push(await compressImage(file));
+  for (const file of selected) prepared.push(await compressImage(file, maxSide));
   return prepared;
 }

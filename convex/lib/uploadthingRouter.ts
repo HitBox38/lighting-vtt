@@ -5,19 +5,17 @@ import type { RateLimitReturns } from "@convex-dev/rate-limiter";
 
 type CompletedUpload = { key: string; ownerId: string; url: string; size: number; reservationId?: string };
 
-const MAX_UPLOAD_BYTES = 16 * 1024 * 1024;
-
 /** Identity is supplied by the HTTP action, never by request headers or input. */
 export function createUploadRouter(
   ownerId: string | null,
   recordCompleted: (upload: CompletedUpload) => Promise<unknown>,
-  checkUploadLimit: (ownerId: string) => Promise<RateLimitReturns>,
+  checkUploadLimit: (ownerId: string, name: "uploadFile" | "uploadThumbnail") => Promise<RateLimitReturns>,
   reserveStorage: (ownerId: string, bytes: number) => Promise<string | null>,
 ) {
   const f = createUploadthing();
-  return {
-    imageUploader: f(
-      { image: { maxFileSize: "16MB", maxFileCount: 1 } },
+  const uploader = (maxFileSize: "16MB" | "512KB", maxBytes: number, limitName: "uploadFile" | "uploadThumbnail") =>
+    f(
+      { image: { maxFileSize, maxFileCount: 1 } },
       { awaitServerData: true },
     )
       .middleware(async ({ files }) => {
@@ -26,7 +24,7 @@ export function createUploadRouter(
         }
         // Only initiation runs middleware; signed completion callbacks must finish
         // even when the uploader has since exhausted their allowance.
-        const limit = await checkUploadLimit(ownerId);
+        const limit = await checkUploadLimit(ownerId, limitName);
         if (!limit.ok) {
           throw new UploadThingError({
             code: "FORBIDDEN",
@@ -35,8 +33,8 @@ export function createUploadRouter(
         }
         // The SDK checks files after this hook; do not reserve for ones it will refuse.
         const size = files.length === 1 ? files[0].size : 0;
-        if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
-          throw new UploadThingError({ code: "BAD_REQUEST", message: "Upload one image of at most 16 MB" });
+        if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes) {
+          throw new UploadThingError({ code: "BAD_REQUEST", message: `Upload one image of at most ${maxFileSize.replace(/(?=[KM]B)/, " ")}` });
         }
         const reservationId = await reserveStorage(ownerId, size);
         if (reservationId === null) {
@@ -58,7 +56,10 @@ export function createUploadRouter(
           ...(typeof metadata.reservationId === "string" ? { reservationId: metadata.reservationId } : {}),
         });
         return { url: file.ufsUrl };
-      }),
+      });
+  return {
+    imageUploader: uploader("16MB", 16 * 1024 * 1024, "uploadFile"),
+    thumbnailUploader: uploader("512KB", 512 * 1024, "uploadThumbnail"),
   } satisfies FileRouter;
 }
 
