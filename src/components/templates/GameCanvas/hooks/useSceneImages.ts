@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Assets, type Application as PixiApplication, type Texture as PixiTexture } from "pixi.js";
 
+import { TOKEN_SUFFIX } from "@/lib/imageLoader";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 /** Decoded images of closed scenes to keep: three scenes with 4096 px maps, or more with smaller ones. */
@@ -58,8 +59,7 @@ export function useSceneImages(mapUrl: string) {
     canvases.add(images);
     images.add(mapUrl);
     const addTokenImages = ({ tokenTemplates }: { tokenTemplates: { imageUrl: string }[] }) => {
-      // Pixi keeps images by URL. Token images may be loaded as a smaller copy under "#token".
-      for (const { imageUrl } of tokenTemplates) images.add(imageUrl).add(`${imageUrl}#token`);
+      for (const { imageUrl } of tokenTemplates) images.add(imageUrl + TOKEN_SUFFIX);
     };
     // Also when these are still the previous scene's tokens: the token layer can already be drawing them.
     addTokenImages(useTokenStore.getState());

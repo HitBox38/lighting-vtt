@@ -37,10 +37,12 @@ const load = (url: string) => Assets.load<Texture>(url);
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve)); };
 
 const { useSceneImages: sceneImages } = await import("../../src/components/templates/GameCanvas/hooks/useSceneImages");
+const { TOKEN_SUFFIX } = await import("../../src/lib/imageLoader");
 const { useLightStore } = await import("../../src/stores/lightStore/lightStore");
 const { useTokenStore } = await import("../../src/stores/tokenStore/tokenStore");
 
 const url = (name: string) => `https://files.invalid/${name}.png`;
+const token = (name: string) => url(name) + TOKEN_SUFFIX;
 /** A real Pixi app: only its GPU renderer is a stand-in. */
 function pixiApp() {
   const app = new Application();
@@ -71,7 +73,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   "last scene is kept": async () => {
     const one = open("one", ["goblin"]);
     one.start();
-    const images = [await load(url("one")), await load(url("goblin"))];
+    const images = [await load(url("one")), await load(token("goblin"))];
     await close(one);
     assert(images.every((image) => !image.destroyed), "going straight back must be instant");
     const again = open("one", ["goblin"]);
@@ -114,7 +116,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   "straight to another scene": async () => {
     const one = open("one", ["goblin", "wolf"]);
     one.start();
-    const [map, goblin, wolf] = [await load(url("one")), await load(url("goblin")), await load(url("wolf"))];
+    const [map, goblin, wolf] = [await load(url("one")), await load(token("goblin")), await load(token("wolf"))];
     one.unmount();
     const two = open("two", ["goblin"]);
     two.start();
@@ -127,7 +129,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   "previous scene's tokens at first": async () => {
     const one = open("one", ["goblin"]);
     one.start();
-    const goblin = await load(url("goblin"));
+    const goblin = await load(token("goblin"));
     await close(one);
     // The token layer of the next canvas can draw before the page has replaced the tokens in the store.
     const two = open("two", ["wolf"]);
@@ -138,19 +140,6 @@ const scenarios: Record<string, () => Promise<void>> = {
     open("three").start();
     await close(open("four"));
     assert.equal(goblin.destroyed, true, "later scenes do not hold it");
-  },
-  "smaller copies of token images": async () => {
-    const one = open("one", ["goblin"]);
-    one.start();
-    const copy = await load(`${url("goblin")}#token`);
-    await close(one);
-    assert.equal(copy.destroyed, false, "the last scene stays whole");
-    for (const name of ["two", "three"]) {
-      const other = open(name);
-      other.start();
-      await close(other);
-    }
-    assert(copy.destroyed && copy.source.resource.closed);
   },
   "load in flight": async () => {
     let arrive = () => {};

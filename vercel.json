@@ -1,4 +1,11 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true,
+      "pre-prod": true
+    }
+  },
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "bunx bun@1.5.0 install --frozen-lockfile",
   "buildCommand": "bunx --bun convex deploy --cmd 'bun run build && bun scripts/seed-preview-effects.mjs' --cmd-url-env-var-name VITE_CONVEX_URL",

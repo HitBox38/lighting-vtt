@@ -23,13 +23,15 @@ const live = new Set<string>();
 URL.createObjectURL = () => { const url = `blob:${live.size}`; live.add(url); return url; };
 URL.revokeObjectURL = (url) => { live.delete(url); };
 let status = 200;
-globalThis.fetch = (async () => new Response("image", { status })) as unknown as typeof fetch;
+const fetched: string[] = [];
+globalThis.fetch = (async (url: string) => { fetched.push(url); return new Response("image", { status }); }) as unknown as typeof fetch;
 
 const container = createTestContainer("/");
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Assets, loadTextures, Texture } = await import("pixi.js");
 const { decodeImage } = await import("../../src/utils/decodeImage");
+const { rememberUploadedMap } = await import("../../src/utils/uploadedMap");
 const { useMapTexture } = await import("../../src/components/templates/GameCanvas/hooks/useMapTexture");
 const { useTokenTextures } = await import("../../src/components/organisms/TokenLayer/hooks/useTokenTextures");
 
@@ -82,6 +84,18 @@ const texture = Assets.get(uploaded);
 await Assets.unload(uploaded);
 assert.equal(texture.destroyed, true);
 assert.equal(Assets.cache.has(uploaded), false);
+
+// A map this tab has just uploaded comes from memory, and decodes an <img> too.
+fetched.length = decoded.length = 0;
+const fresh = "https://app.ufs.sh/f/fresh";
+rememberUploadedMap(fresh, new File(["image"], "map.png"));
+await show(createElement(Map, { url: fresh }));
+assert.equal(map.mapTexture?.width, 64);
+assert.equal(fetched.length, 1);
+assert.match(fetched[0], /^blob:/);
+assert.equal(decoded.length, 1);
+assert.ok(decoded[0] instanceof FakeImage);
+assert.equal(live.size, 0);
 
 // A server error and a broken picture both reach the hook, and the next try works.
 status = 500;

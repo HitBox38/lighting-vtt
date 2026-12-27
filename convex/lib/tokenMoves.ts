@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { isMoveOf } from "../../shared/index";
+import { patchScene } from "./sceneSummaries";
 
 const FOLD_DELAY_MS = 5 * 60_000;
 /** Autosave sends an edit 2 seconds after it was made, so a save sooner than that is no answer to the player's move. */
@@ -52,7 +53,7 @@ export async function saveTokenMoves(
 ) {
   const updatedAt = nextUpdatedAt(scene, row);
   if (!splitTokenMoves()) {
-    await ctx.db.patch(scene._id, { tokens, updatedAt });
+    await patchScene(ctx, scene, { tokens, updatedAt });
     if (row?.moved.length) await ctx.db.patch(row._id, { moved: [] });
     return;
   }

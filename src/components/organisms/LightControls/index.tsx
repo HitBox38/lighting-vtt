@@ -28,8 +28,7 @@ export function LightControls({ isGM, onOpenContextMenu, onCloseContextMenu }: L
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onPointerOver={() => setHoveredLightId(light.id)}
-            onPointerOut={() => setHoveredLightId(null)}
+            onHover={setHoveredLightId}
           />
         </Fragment>
       ))}
