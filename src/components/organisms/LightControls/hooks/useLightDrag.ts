@@ -89,6 +89,7 @@ export function useLightDrag({ onOpenContextMenu, onCloseContextMenu }: LightCon
     if (!dragState?.lightId || dragState.pointerId !== event.pointerId || !dragState.handle) {
       return;
     }
+    const { lightId } = dragState;
 
     const pointerPosition = getPointerPosition(event);
     const nextX = pointerPosition.x - dragState.offsetX;
@@ -101,7 +102,7 @@ export function useLightDrag({ onOpenContextMenu, onCloseContextMenu }: LightCon
       case "radialRadius": {
         const dx = nextX - dragState.sourceX;
         const dy = nextY - dragState.sourceY;
-        setRadialHandleAngles((prev) => ({ ...prev, [dragState.lightId!]: Math.atan2(dy, dx) }));
+        setRadialHandleAngles((prev) => ({ ...prev, [lightId]: Math.atan2(dy, dx) }));
         schedule(dragState.lightId, { radius: Math.max(Math.hypot(dx, dy), 1) });
         return;
       }

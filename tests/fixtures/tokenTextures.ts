@@ -12,7 +12,7 @@ let nextTimer = 0;
 Object.assign(globalThis, {
   addEventListener: (type: string, run: () => void) => { if (type === "online") online.add(run); },
   removeEventListener: (type: string, run: () => void) => { if (type === "online") online.delete(run); },
-  fetch: (url: string) => new Promise((done) => requests.push({ url, respond: (ok) => done(new Response("image", { status: ok ? 200 : 500 })) })),
+  fetch: (url: string) => new Promise((done) => requests.push({ url: url.replace("#token", ""), respond: (ok) => done(new Response("image", { status: ok ? 200 : 500 })) })),
   createImageBitmap: async () => ({ width: 1, height: 1, close() {} }),
 });
 console.error = () => {};
@@ -92,7 +92,7 @@ const before = shown.hero;
 await render(template("hero", "hero2"));
 await answer("hero2");
 assert.notEqual(shown.hero, before);
-assert.equal(shown.hero, Assets.get(url("hero2")));
+assert.equal(shown.hero, Assets.get(url("hero2") + "#token"));
 
 // Leaving the scene ends the retries and ignores images that arrive later.
 await render(template("late"), template("lost"));
@@ -104,8 +104,8 @@ await answer("late", false);
 assert.deepEqual(delays(), []);
 
 // An image unloaded after its scene closed is loaded again, not reused.
-const unloaded = Assets.get(url("hero"));
-await Assets.unload(url("hero"));
+const unloaded = Assets.get(url("hero") + "#token");
+await Assets.unload(url("hero") + "#token");
 root = createRoot(container as unknown as Element);
 await render(template("hero"));
 assert.equal(ids(), "");

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Assets, Texture as PixiTexture } from "pixi.js";
-import "@/lib/imageLoader";
+import { TOKEN_SUFFIX } from "@/lib/imageLoader";
 import type { TokenTemplate } from "@shared/index";
 
 const MAX_RETRY_DELAY = 60_000;
@@ -18,7 +18,7 @@ export function useTokenTextures(templates: TokenTemplate[]) {
     const load = async (url: string, attempt = 0) => {
       retries.delete(url);
       try {
-        const texture = await Assets.load<PixiTexture>({ src: url, parser: "loadTextures" });
+        const texture = await Assets.load<PixiTexture>({ src: url + TOKEN_SUFFIX, parser: "loadTextures" });
         if (!cancelled) {
           setTexturesByUrl((prev) => (prev[url] === texture ? prev : { ...prev, [url]: texture }));
         }

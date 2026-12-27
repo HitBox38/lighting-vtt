@@ -18,22 +18,32 @@ const fullSizeLoader: typeof loadTextures = !isFirefox ? loadTextures : {
   },
 };
 
-/** Also shrinks an image that is too large for this device's graphics, which would draw it black. */
+/** A token is at most 192 map pixels wide, so more pixels than this only cost memory. */
+const TOKEN_LIMIT = 1024;
+/** Ends a token's URL. Pixi keeps images by URL, so a map with the same picture keeps its own full size. */
+export const TOKEN_SUFFIX = "#token";
+
+/** Also shrinks an image that is too large for this device's graphics, which would draw it black, or for a token. */
 export const imageLoader: typeof loadTextures = {
   ...fullSizeLoader,
   async load(url, asset, loader) {
     const texture = await fullSizeLoader.load!<Texture>(url, asset, loader);
     const { source } = texture;
     const longest = Math.max(source.pixelWidth, source.pixelHeight);
-    // WebGL 2 promises at least this much.
-    if (longest <= 2048) return texture;
+    const isToken = url.endsWith(TOKEN_SUFFIX);
+    // WebGL 2 promises at least 2048.
+    if (longest <= (isToken ? TOKEN_LIMIT : 2048)) return texture;
     // Pixi's own spare context: a new one could push the scene's context out.
     const gl = getTestContext();
-    const limit = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
+    const limit = isToken ? TOKEN_LIMIT : gl?.getParameter(gl.MAX_TEXTURE_SIZE);
     // A lost context answers null.
     if (!limit || longest <= limit) return texture;
 
-    const resource = await shrinkImage(source.resource, limit / longest);
+    const resource = await shrinkImage(source.resource, limit / longest).catch((error) => {
+      if (!isToken) throw error;
+    });
+    // The picture is gone now, but this device can draw a token at its full size.
+    if (!resource) return fullSizeLoader.load!<Texture>(url, asset, loader);
     const small = createTexture(new ImageSource({
       ...asset?.data,
       resource,
