@@ -16,6 +16,7 @@ import { creatorSceneValidator, playerSceneValidator, toPlayerScene } from "./li
 import { assertCreatorMatchesIdentity, getCurrentUserId, getCurrentUserIdOrNull } from "./lib/auth";
 import { assertSceneEffectInstances } from "./lib/effectInstances";
 import { insertScene, listSceneSummaries, nextMark, patchScene, saveSceneSummary, setMark } from "./lib/sceneSummaries";
+import { itemEditValidator, mergeScene } from "./lib/sceneEdits";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_MAP_URL_LENGTH, MAX_SCENE_NAME_LENGTH } from "./lib/spamProtection";
 import { findTokenMoves, keepUnseenMoves, nextUpdatedAt, onlyPositionsDiffer, saveTokenMoves, splitTokenMoves } from "./lib/tokenMoves";
 
@@ -150,9 +151,11 @@ export const setThumbnail = mutation({
 });
 
 /**
- * Patch the lights and mirrors arrays on an existing scene.
+ * Save the lights, mirrors, effects and tokens of an existing scene.
+ * With `edits`, only those are saved, so a tab with an older copy does not undo what another one saved.
  * While `SPLIT_TOKEN_MOVES` is on and only token positions changed, only those are saved.
  * Only the scene's creator is allowed to perform this operation.
+ * Returns true when the scene also has changes from elsewhere that this tab does not show yet.
  */
 export const update = mutation({
   args: {
@@ -163,27 +166,30 @@ export const update = mutation({
     effects: v.optional(v.array(effectInstanceValidator)),
     tokenTemplates: v.array(tokenTemplateValidator),
     tokens: v.array(tokenInstanceValidator),
+    /** Missing from tabs opened before this existed, and for a new scene: then everything is saved as sent. */
+    edits: v.optional(v.array(itemEditValidator)),
   },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await assertCreatorMatchesIdentity(ctx, args.creatorId);
-    const scene = await ctx.db.get(args.id);
+  returns: v.boolean(),
+  handler: async (ctx, { edits, ...sent }) => {
+    await assertCreatorMatchesIdentity(ctx, sent.creatorId);
+    const scene = await ctx.db.get(sent.id);
     if (!scene) {
       throw new Error("Scene not found");
     }
-    if (scene.creatorId !== args.creatorId) {
+    if (scene.creatorId !== sent.creatorId) {
       throw new Error("Unauthorized: only the scene creator can update this scene");
     }
-    await limitSceneActivity(ctx, "sceneEdit", args.creatorId);
+    await limitSceneActivity(ctx, "sceneEdit", sent.creatorId);
 
-    const row = await findTokenMoves(ctx, args.id);
+    const row = await findTokenMoves(ctx, sent.id);
+    const { unseen, ...args } = edits ? mergeScene(withTokenMoves(scene, row), sent, edits) : { unseen: false, ...sent };
     // Repair rather than refuse, so one bad token cannot block a DM's whole save.
     const tokens = keepUnseenMoves(repairTokenPositions(args.tokens), row);
     if (splitTokenMoves() && onlyPositionsDiffer(scene, { ...args, tokens })) {
       const current = withTokenMoves(scene, row).tokens ?? [];
       const moved = tokens.some(({ x, y }, index) => x !== current[index].x || y !== current[index].y);
       if (moved) await saveTokenMoves(ctx, scene, row, tokens);
-      return null;
+      return unseen;
     }
 
     const effects = await assertSceneEffectInstances(ctx, scene, args.effects ?? [], "a scene");
@@ -200,7 +206,7 @@ export const update = mutation({
     // The scene has them now, and a token hidden just now must not stay readable there.
     if (row?.moved.length) await ctx.db.patch(row._id, { moved: [] });
 
-    return null;
+    return unseen;
   },
 });
 

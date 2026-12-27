@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { ANALYTICS_EVENTS, capture, errorCategory, toCountBucket } from "@/lib/analytics";
 import { convexClient } from "@/lib/convex";
 import { describeMutationError, mutationRetryAt } from "@/lib/effects/errors";
-import { computeStateHash } from "@/stores/lightStore/helpers";
+import { computeStateHash, listEdits } from "@/stores/lightStore/helpers";
 import type { LightStoreApi, LightStoreState, TokenStoreApi } from "@/stores/lightStore/types";
 
 const failureReason = (error: unknown) =>
@@ -73,10 +73,12 @@ interface SceneSession {
   /** The newest save that has no result yet. */
   inFlight: { hash: string } | null;
   /** All saves without a result; until they settle, `savedHash` can still change. */
-  unresolved: number;
+  unresolved: { hash: string }[];
   /** Tokens as sent, until the server's copy of those saves has come back. */
   sentTokens: TokenInstance[][];
   failed: boolean;
+  /** The person knows that this tab does not show everything. */
+  toldUnseen: boolean;
   /** The scene as last scheduled, until its save starts. */
   waiting: ReturnType<typeof readScene> | null;
   /** The scene's creator has left its page, so nothing shows its save status. */
@@ -125,7 +127,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
 
   /** What the server will hold once every save has its result; null when that is unknown. */
   const expectedHash = (owner: SceneSession) =>
-    owner.inFlight ? owner.inFlight.hash : owner.unresolved ? null : owner.savedHash;
+    owner.inFlight ? owner.inFlight.hash : owner.unresolved.length ? null : owner.savedHash;
 
   /** Every change goes through here, so an earlier "saved" never replaces a newer status. */
   const setStatus = (saveStatus: LightStoreState["saveStatus"]) => {
@@ -137,8 +139,10 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   /** `owner` may have left the stores by the time a result arrives; then only its own state changes. */
   const send = (owner: SceneSession, scene: ReturnType<typeof readScene>) => {
     const save = { hash: hashScene(scene) };
+    // Another tab or device may have saved the same scene since, so the server only takes over what changed here.
+    const edits = owner.savedHash === null ? undefined : listEdits([owner.savedHash, ...owner.unresolved.map(({ hash }) => hash)], save.hash);
     owner.inFlight = save;
-    owner.unresolved++;
+    owner.unresolved.push(save);
     owner.sentTokens.push(scene.tokens);
     newestSaves.set(owner.sceneId, save);
     if (session === owner) setStatus("saving");
@@ -148,10 +152,14 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     const measurable = () => measurableSave() && session === owner && getAnalyticsContext().scene_visit_id === context.scene_visit_id;
     const properties = { ...context, scene_id: owner.sceneId, role: "gm" };
     convexClient
-      .mutation(api.scenes.update, scene)
-      .then(() => {
-        owner.unresolved--;
+      .mutation(api.scenes.update, { ...scene, edits })
+      .then((unseen) => {
+        owner.unresolved = owner.unresolved.filter((other) => other !== save);
         owner.savedHash = save.hash;
+        if (unseen && !owner.toldUnseen && session === owner) {
+          owner.toldUnseen = true;
+          toast.info("This scene was also changed in another tab or on another device. Those changes are saved too. Reload this page to see them.", { duration: Infinity });
+        }
         if (measurable() && !owner.trackedEdit) owner.trackedEdit = capture(ANALYTICS_EVENTS.SceneEditPersisted, properties);
         if (owner.inFlight !== save) return;
         owner.inFlight = null;
@@ -161,7 +169,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         if (session === owner) setStatus("saved");
       })
       .catch((error) => {
-        owner.unresolved--;
+        owner.unresolved = owner.unresolved.filter((other) => other !== save);
         console.error("Auto-save failed:", error);
         // A newer save carries this one's changes and decides the status.
         if (owner.inFlight !== save) return;
@@ -239,7 +247,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     // The server's copy was just loaded, so an older save must not be sent over it.
     if (!session) newestSaves.delete(sceneId);
     const owner = session ??= {
-      sceneId, creatorId, pageClosed: false, savedHash: initialStateHash, inFlight: null, unresolved: 0, sentTokens: [], failed: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
+      sceneId, creatorId, pageClosed: false, savedHash: initialStateHash, inFlight: null, unresolved: [], sentTokens: [], failed: false, toldUnseen: false, waiting: null, context, trackedEdit: false, trackedFailure: false,
     };
     // Retries can be scheduled from another page or scene, which is not a visit to this one.
     if (context.scene_id === sceneId && context.scene_visit_id && context.scene_visit_id !== owner.context.scene_visit_id) {
@@ -258,7 +266,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     // The DM's own save coming back is older than what the DM did since, and than a player move it overwrote.
     const sent = owner.sentTokens.flat();
     const news = moves.filter((move) => !sent.some(({ id, x, y }) => id === move.id && x === move.x && y === move.y));
-    if (!owner.unresolved) owner.sentTokens = [];
+    if (!owner.unresolved.length) owner.sentTokens = [];
     if (news.length === 0) return;
 
     const current = () => hashScene(readScene(owner.sceneId, owner.creatorId, lightStore, tokenStore));
