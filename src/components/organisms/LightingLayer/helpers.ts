@@ -22,19 +22,14 @@ export const drawThickSegment = (
     return;
   }
 
-  const normX = (-dy / distance) * thickness;
-  const normY = (dx / distance) * thickness;
-
+  // One rounded rectangle along the segment is a third of the shapes and half the points of a quad with two circles.
+  const cos = dx / distance;
+  const sin = dy / distance;
   graphics
-    .moveTo(segment.start.x + normX, segment.start.y + normY)
-    .lineTo(segment.end.x + normX, segment.end.y + normY)
-    .lineTo(segment.end.x - normX, segment.end.y - normY)
-    .lineTo(segment.start.x - normX, segment.start.y - normY)
-    .lineTo(segment.start.x + normX, segment.start.y + normY)
-    .fill({ color: LIGHT_COLOR, alpha });
-
-  graphics.circle(segment.start.x, segment.start.y, thickness).fill({ color: LIGHT_COLOR, alpha });
-  graphics.circle(segment.end.x, segment.end.y, thickness).fill({ color: LIGHT_COLOR, alpha });
+    .setTransform(cos, sin, -sin, cos, segment.start.x, segment.start.y)
+    .roundRect(-thickness, -thickness, distance + 2 * thickness, 2 * thickness, thickness)
+    .fill({ color: LIGHT_COLOR, alpha })
+    .resetTransform();
 };
 
 export const drawReflectionSegment = (
