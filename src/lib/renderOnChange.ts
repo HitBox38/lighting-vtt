@@ -9,6 +9,14 @@ export const SOFTWARE_SAFETY_CHECKS = 5;
 /** Ticker time awake after the last draw, so a run of small changes does not keep stopping and starting the loop. */
 export const AWAKE_MS = 500;
 
+/** The longest time between two frames of an animation: 60 per second, with room for a 59.94 Hz or 119.88 Hz screen. */
+const ANIMATION_FRAME_MS = 1000 / 60 + 0.25;
+
+/** The screen's refresh time is the median of this many times between refreshes, so late ones do not count. */
+const REFRESH_SAMPLES = 9;
+
+const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
+
 interface Loop {
   wake: () => void;
   setPaused: (paused: boolean) => void;
@@ -16,6 +24,7 @@ interface Loop {
 
 const loops = new WeakMap<Application, Loop>();
 const requested = new WeakSet<Application>();
+const animating = new WeakSet<Application>();
 const wakers = new WeakMap<RenderGroup, () => void>();
 let canvasCount = 0;
 
@@ -72,6 +81,15 @@ export function requestFrame(app: Application): void {
   loops.get(app)?.wake();
 }
 
+/**
+ * Draw a frame of something that moves by itself. On a screen faster than 60 Hz this draws every
+ * second, third, ... refresh, whichever is the slowest that still gives 60 frames per second.
+ */
+export function requestAnimatedFrame(app: Application): void {
+  animating.add(app);
+  loops.get(app)?.wake();
+}
+
 /** Stop or resume a canvas. Use this instead of its ticker, which a stage change would start again. */
 export function setPaused(app: Application, paused: boolean): void {
   loops.get(app)?.setPaused(paused);
@@ -89,6 +107,14 @@ export function renderOnChange(app: Application): void {
   let idleMs = 0;
   let safetyChecks = 0;
   let software: boolean | undefined;
+  let lastTick = 0;
+  let lastDraw = 0;
+  let afterDraw = true;
+  let times: number[] = [];
+  /** Without those after a draw, which can take longer than a refresh and hide its length. */
+  let undrawnTimes: number[] = [];
+  /** Starts below any real screen's. Then a screen faster than 60 Hz always has undrawn refreshes to measure. */
+  let refreshMs = 1;
   let safetyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const wake = () => {
@@ -152,10 +178,30 @@ export function renderOnChange(app: Application): void {
   app.ticker.remove(app.render, app);
   app.ticker.add(
     (ticker) => {
+      const now = ticker.lastTime + ticker.elapsedMS;
+      times.push(now - lastTick);
+      if (!afterDraw) undrawnTimes.push(now - lastTick);
+      lastTick = now;
+      afterDraw = true;
+      if (times.length === REFRESH_SAMPLES) {
+        // Draws only make these longer, so a shorter one means a faster screen, even when every refresh is drawn.
+        refreshMs = Math.min(refreshMs, median(times));
+        times = [];
+      }
+      if (undrawnTimes.length === REFRESH_SAMPLES) {
+        refreshMs = median(undrawnTimes);
+        undrawnTimes = [];
+      }
+      // Measured in time, not in ticks, so a device that misses refreshes does not skip any more of them.
+      const wait = (Math.floor(ANIMATION_FRAME_MS / refreshMs) - 0.5) * refreshMs;
+      const animate = animating.has(app) && now - lastDraw >= wait;
+
       const { renderGroup } = app.stage;
       const changed = !renderGroup || hasPendingChanges(renderGroup);
-      if (requested.delete(app) || changed) {
+      if (requested.delete(app) || changed || animate) {
+        animating.delete(app);
         idleMs = 0;
+        lastDraw = now;
         // Only does something when a safety check found a change that failed to wake the loop.
         if (changed) wake();
         app.render();
@@ -163,7 +209,10 @@ export function renderOnChange(app: Application): void {
       }
       if (!ticker.started) return;
       idleMs += ticker.deltaMS;
-      if (idleMs < AWAKE_MS) return;
+      if (idleMs < AWAKE_MS) {
+        afterDraw = false;
+        return;
+      }
       watchChanges(renderGroup, wake);
       ticker.stop();
       safetyTimer = setTimeout(safetyDraw, SAFETY_DRAW_MS);

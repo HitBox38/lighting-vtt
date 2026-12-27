@@ -7,11 +7,12 @@ import {
   formatRelativeTime,
   handleActivateKey,
   openLibraryScene,
+  scenePicture,
 } from "@/pages/LibraryPage/helpers";
-import type { Doc } from "../../../../../convex/_generated/dataModel";
+import type { SceneSummary } from "@/pages/LibraryPage/types";
 
 interface SceneGridProps {
-  scenes: Array<Doc<"scenes">>;
+  scenes: SceneSummary[];
 }
 
 export function SceneGrid({ scenes }: SceneGridProps) {
@@ -31,7 +32,7 @@ export function SceneGrid({ scenes }: SceneGridProps) {
           style={{ animationDelay: `${Math.min(index * 50, 500)}ms` }}>
           <div className="relative aspect-video overflow-hidden bg-muted">
             <img
-              src={scene.mapUrl}
+              {...scenePicture(scene)}
               alt={`Map for ${scene.name}`}
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               loading="lazy"
@@ -45,15 +46,15 @@ export function SceneGrid({ scenes }: SceneGridProps) {
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <span
                 className="inline-flex items-center gap-1"
-                title={countLabel(scene.lights.length, "light")}>
+                title={countLabel(scene.lightCount, "light")}>
                 <Lightbulb className="h-3 w-3" />
-                {scene.lights.length}
+                {scene.lightCount}
               </span>
               <span
                 className="inline-flex items-center gap-1"
-                title={countLabel(scene.presets.length, "preset")}>
+                title={countLabel(scene.presetCount, "preset")}>
                 <Layers className="h-3 w-3" />
-                {scene.presets.length}
+                {scene.presetCount}
               </span>
               <span
                 className="ml-auto inline-flex items-center gap-1"

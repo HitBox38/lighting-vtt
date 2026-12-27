@@ -55,6 +55,17 @@ const sharp = await load(8192, 4096, "map@2x.webp");
 assert.deepEqual([sharp.width, sharp.height, ...pixels(sharp)], [4096, 2048, 4096, 2048]);
 assert.equal(workers, 0);
 
+// A token is shrunk further, and a map with the same picture keeps its full size, whichever loads first.
+for (const [first, second] of [["same.webp#token", "same.webp"], ["other.webp", "other.webp#token"]]) {
+  for (const name of [first, second]) {
+    const texture = await load(3024, 4032, name);
+    assert.deepEqual([texture.width, texture.height], [3024, 4032]);
+    assert.deepEqual(pixels(texture), name.endsWith("#token") ? [768, 1024] : [3024, 4032]);
+  }
+}
+assert.equal(await load(1024, 1024, "small.webp#token"), decoded);
+assert.equal(workers, 0);
+
 // A phone stops at 4096 whatever its graphics can hold, on its side too. A larger screen or a scaled laptop does not.
 graphicsLimit = 16384;
 assert.equal(await load(8192, 8192, "desktop.webp"), decoded);
@@ -80,6 +91,8 @@ assert.ok(sharp.destroyed);
 
 broken = true;
 await assert.rejects(load(8192, 8192, "broken.webp"), /could not be resized/);
+// A token that cannot be shrunk is still drawn.
+assert.equal(await load(3024, 4032, "broken.webp#token"), decoded);
 assert.equal(workers, 0);
 
 console.log("image size limit verified");

@@ -1,18 +1,18 @@
 import { analyticsOperationGuard } from "@/lib/analyticsOperation";
 import { useState } from "react";
 import { usePostHog } from "@posthog/react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-import { useDeleteUploadedFile, useUploadThing } from "@/utils/uploadthing";
+import { useDeleteUploadedFile, useMapUpload } from "@/utils/uploadthing";
 import { ANALYTICS_EVENTS, errorCategory, setSceneEntrySource } from "@/lib/analytics";
 import { describeMutationError } from "@/lib/effects/errors";
 import type { NewSceneFormData } from "../types";
 
 /**
  * Encapsulates all state and handlers for the "Create New Scene" dialog:
- * form validation, image upload lifecycle (via useUploadThing), and Convex
+ * form validation, image upload lifecycle (via useMapUpload), and Convex
  * mutation.
  *
  * Returns everything the `CreateSceneDialog` component needs to render and
@@ -35,6 +35,9 @@ export function useCreateSceneForm(userId: string | undefined) {
     key: string;
   } | null>(null);
 
+  // ---- The picked file itself, shown from the pick on ------------------------
+  const [pickedFile, setPickedFile] = useState<File | null>(null);
+
   // ---- React Hook Form ------------------------------------------------------
   const {
     register,
@@ -44,18 +47,15 @@ export function useCreateSceneForm(userId: string | undefined) {
     formState: { errors, isSubmitting },
     setError,
     clearErrors,
-    control,
   } = useForm<NewSceneFormData>({
     defaultValues: { name: "", imageUrl: "" },
   });
-
-  const imageUrl = useWatch({ control, name: "imageUrl" });
 
   // ---- Convex mutation ------------------------------------------------------
   const createScene = useMutation(api.scenes.create);
 
   // ---- UploadThing hook -----------------------------------------------------
-  const { startUpload, isUploading } = useUploadThing("imageUploader", {
+  const { startUpload, isUploading, cancelUpload, attachThumbnail } = useMapUpload({
     onClientUploadComplete: (res) => {
       const file = res?.[0];
       if (file?.ufsUrl && file?.key) {
@@ -65,16 +65,19 @@ export function useCreateSceneForm(userId: string | undefined) {
       }
     },
     onUploadError: (error) => {
+      setPickedFile(null);
       setError("imageUrl", {
         message: `Upload failed: ${error.message}`,
       });
     },
-  }, "map");
+  });
 
   // ---- Helpers --------------------------------------------------------------
 
-  /** Delete the currently-uploaded file from UploadThing, if any. */
+  /** Stop the running upload, or delete the currently-uploaded file from UploadThing, if any. */
   const deleteCurrentUpload = async () => {
+    cancelUpload();
+    setPickedFile(null);
     if (!uploadedFile?.key) {
       setUploadedFile(null);
       return;
@@ -98,7 +101,11 @@ export function useCreateSceneForm(userId: string | undefined) {
     // Reset the input so the same file can be re-selected if removed
     e.target.value = "";
 
-    void startUpload([file]);
+    void deleteCurrentUpload();
+    setValue("imageUrl", "");
+    clearErrors("imageUrl");
+    setPickedFile(file);
+    void startUpload(file);
   };
 
   const handleDialogOpenChange = (open: boolean) => {
@@ -129,12 +136,14 @@ export function useCreateSceneForm(userId: string | undefined) {
         name: data.name.trim(),
         mapUrl: data.imageUrl,
       });
+      attachThumbnail(newId);
 
       if (measurable()) posthog.capture(ANALYTICS_EVENTS.SceneCreated, { has_map_upload: Boolean(data.imageUrl), scene_id: newId, role: "gm", attempt_id });
       setSceneEntrySource("create");
       setIsDialogOpen(false);
       reset();
       setUploadedFile(null);
+      setPickedFile(null);
       navigate(`/scene?id=${encodeURIComponent(newId)}`);
     } catch (error) {
       if (measurable()) posthog.capture(ANALYTICS_EVENTS.CreateSceneMutationFailed, {
@@ -147,8 +156,9 @@ export function useCreateSceneForm(userId: string | undefined) {
   };
 
   const handleRemoveImage = async () => {
-    await deleteCurrentUpload();
+    // Before the delete, which can end after the next map has been uploaded.
     setValue("imageUrl", "", { shouldValidate: true });
+    await deleteCurrentUpload();
   };
 
   const handleCancel = () => {
@@ -169,7 +179,7 @@ export function useCreateSceneForm(userId: string | undefined) {
     errors,
     isSubmitting,
     setError,
-    imageUrl,
+    pickedFile,
 
     // Upload
     isUploading,
