@@ -1,7 +1,8 @@
 /** Maps with a longer side than this are shown as an overview plus tiles. A 4096 px map takes 64 MB on the GPU. */
 export const MIN_TILED_SIDE = 4096;
-/** 1344 tiles, more than any map the 16 MB upload limit has room for in practice. */
 export const MAX_TILED_SIDE = 16384;
+/** The files of an 8192 px square map. UploadThing stopped answering in the middle of a single upload of 1345 files. */
+export const MAX_TILE_FILES = 321;
 export const TILE_SIZE = 512;
 /** The overview's longer side. Every WebGL 2 device can hold it. */
 export const OVERVIEW_SIDE = 2048;
@@ -38,5 +39,5 @@ export function mapTileGrid(width: number, height: number): MapTileGrid | null {
     levels.push({ ...level, columns, rows, firstFile: fileCount });
     fileCount += columns * rows;
   }
-  return { levels, fileCount };
+  return fileCount > MAX_TILE_FILES ? null : { levels, fileCount };
 }
