@@ -6,7 +6,7 @@ type Fields = Record<string, Value | undefined>;
 
 /**
  * Puts a tab's own edits into the items as they are stored now, which another tab or device may have changed since.
- * The newest edit of the same field wins, and an item that was edited here but removed elsewhere stays.
+ * The newest edit wins: of the same field, and also between editing an item and removing it.
  * `unseen`: the stored items also had something that this tab does not show yet.
  */
 export function mergeItems<T extends { id: string }>(stored: T[], sent: T[], edits: ItemEdit[], isMovedByPlayer: (id: string) => boolean = () => false) {
