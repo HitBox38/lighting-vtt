@@ -12,6 +12,8 @@ export const spamLimiter = new RateLimiter(components.rateLimiter, {
   uploadFile: { kind: "token bucket", rate: 120, period: HOUR, capacity: 30 },
   // Separate, so library pictures never use up the allowance for maps and tokens.
   uploadThumbnail: { kind: "token bucket", rate: 120, period: HOUR, capacity: 30 },
+  // One per map, however many tiles it has.
+  uploadMapTiles: { kind: "token bucket", rate: 20, period: HOUR, capacity: 10 },
   deleteFile: { kind: "token bucket", rate: 120, period: HOUR, capacity: 30 },
   // Autosave waits for 2 quiet seconds, so one tab can save at most 30 times a minute.
   sceneEdit: { kind: "token bucket", rate: 120, period: MINUTE, capacity: 120 },

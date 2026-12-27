@@ -28,7 +28,7 @@ async function isStaticImage(file: File): Promise<boolean> {
   return false;
 }
 
-async function drawToBlob(
+export async function drawToBlob(
   image: ImageBitmap, width: number, height: number, type: string, quality: number,
 ): Promise<Blob | null> {
   const canvas = document.createElement("canvas");

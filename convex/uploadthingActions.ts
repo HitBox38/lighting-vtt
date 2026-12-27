@@ -1,6 +1,7 @@
 "use node";
 
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import {
@@ -52,6 +53,16 @@ export const handleRequest = internalAction({
           }
           return reservationId;
         },
+        {
+          begin: async (set) => {
+            const begun = await ctx.runMutation(internal.mapTiles.begin, set);
+            const { setId } = begun;
+            if (setId) release = () => ctx.runMutation(internal.mapTiles.expire, { setId });
+            return begun;
+          },
+          // The ID comes back from the metadata this app signed.
+          recordFile: ({ setId, ...file }) => ctx.runMutation(internal.mapTiles.recordFile, { setId: setId as Id<"mapTiles">, ...file }),
+        },
       ),
     });
     const reqHeaders = new Headers(
@@ -85,6 +96,45 @@ export const handleRequest = internalAction({
       // If giving it back fails, it expires by itself; the caller still gets the real response.
       if (!accepted) await release?.().catch((error) => console.error("Failed to release upload storage:", error));
     }
+  },
+});
+
+const DELETE_RETRY_MS = 60 * 60_000;
+const MAX_DELETE_ATTEMPTS = 24;
+
+/** Deletes the files of a discarded tile set, and tries again hourly for a day while the provider refuses. */
+export const deleteMapTiles = internalAction({
+  args: { setId: v.id("mapTiles"), attempt: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { setId, attempt = 1 }): Promise<null> => {
+    try {
+      const keys = await ctx.runQuery(internal.mapTiles.listDiscarded, { setId });
+      if (keys.length > 0 && !(await new UTApi().deleteFiles(keys)).success) throw new Error("The provider did not delete the files");
+      await ctx.runMutation(internal.mapTiles.forget, { setId, keys });
+    } catch (error) {
+      console.error("Failed to delete map tiles:", error);
+      if (attempt < MAX_DELETE_ATTEMPTS) {
+        await ctx.scheduler.runAfter(DELETE_RETRY_MS, internal.uploadthingActions.deleteMapTiles, { setId, attempt: attempt + 1 });
+      }
+    }
+    return null;
+  },
+});
+
+/** Deletes one tile that arrived when its set no longer took any. */
+export const deleteMapTileFile = internalAction({
+  args: { key: v.string(), attempt: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { key, attempt = 1 }): Promise<null> => {
+    try {
+      if (!(await new UTApi().deleteFiles(key)).success) throw new Error("The provider did not delete the file");
+    } catch (error) {
+      console.error("Failed to delete a map tile:", error);
+      if (attempt < MAX_DELETE_ATTEMPTS) {
+        await ctx.scheduler.runAfter(DELETE_RETRY_MS, internal.uploadthingActions.deleteMapTileFile, { key, attempt: attempt + 1 });
+      }
+    }
+    return null;
   },
 });
 

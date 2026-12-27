@@ -12,18 +12,21 @@ import { MirrorControls } from "@/components/organisms/MirrorControls";
 import { MirrorLayer } from "@/components/organisms/MirrorLayer";
 import { TokenControls } from "@/components/organisms/TokenControls";
 import { TokenLayer } from "@/components/organisms/TokenLayer";
-import type { MapPreview } from "@/components/templates/GameCanvas/types";
+import type { MapPreview, MapTileSet } from "@/components/templates/GameCanvas/types";
 import type { EffectContextMenuState } from "@/components/molecules/EffectContextMenu/types";
 import type { LightContextMenuState } from "@/components/molecules/LightContextMenu/types";
 import type { MirrorContextMenuState } from "@/components/molecules/MirrorContextMenu/types";
 import type { TokenContextMenuState } from "@/components/molecules/TokenContextMenu/types";
 
 import { MapPreviewSprite } from "./MapPreviewSprite";
+import { MapTiles } from "./MapTiles";
 
 interface GameCanvasStageProps {
   viewportSize: { width: number; height: number };
   mapTexture: PixiTexture | null;
   mapPreview: MapPreview | null;
+  /** Set when `mapTexture` is only the overview of a map cut into tiles. */
+  mapTiles: MapTileSet | null;
   isGM: boolean;
   containerRef: Ref<PixiContainer>;
   onAppInit: (app: PixiApplication) => void;
@@ -46,6 +49,7 @@ export function GameCanvasStage({
   viewportSize,
   mapTexture,
   mapPreview,
+  mapTiles,
   isGM,
   containerRef,
   onAppInit,
@@ -84,6 +88,7 @@ export function GameCanvasStage({
         ) : mapPreview ? (
           <MapPreviewSprite {...mapPreview} />
         ) : null}
+        {mapTiles ? <MapTiles tiles={mapTiles} /> : null}
         <LightingLayer
           width={lightingWidth}
           height={lightingHeight}

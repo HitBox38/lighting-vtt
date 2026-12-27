@@ -5,6 +5,7 @@ import { getRemotePlayerInfo } from "@/pages/ScenePage/helpers";
 import { useAutosavePage } from "@/pages/ScenePage/hooks/useAutosavePage";
 import { useDmOnline } from "@/pages/ScenePage/hooks/useDmOnline";
 import { useLoadScene } from "@/pages/ScenePage/hooks/useLoadScene";
+import { useMapTiles } from "@/pages/ScenePage/hooks/useMapTiles";
 import { usePlayerTokenPositions } from "@/pages/ScenePage/hooks/usePlayerTokenPositions";
 import { useSceneAnalytics } from "@/pages/ScenePage/hooks/useSceneAnalytics";
 import { useSceneParams } from "@/pages/ScenePage/hooks/useSceneParams";
@@ -16,6 +17,7 @@ export function ScenePage() {
   // The light store takes the presets when it loads a scene and keeps them, also when "Back to scenes" leads from here to the DM's page.
   const presetsLoaded = useLightStore((state) => state.sceneId === sceneId && state.creatorId !== null);
   const scene = useSceneQuery(sceneId, remotePlayerId, !isRemotePlayer && !presetsLoaded);
+  const mapTiles = useMapTiles(sceneId, remotePlayerId);
   const isSceneCreator = scene?.isCreator === true;
   const { sceneLoaded, lastAppliedUpdatedAtRef } = useLoadScene(scene, sceneId);
 
@@ -30,7 +32,7 @@ export function ScenePage() {
   usePlayerTokenPositions({ scene, sceneLoaded, isGM: isGM && isSceneCreator, isRemotePlayer });
   const dmOnline = useDmOnline(sceneId, remotePlayerId);
 
-  if (scene === undefined) {
+  if (scene === undefined || (scene && mapTiles === undefined)) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-center text-foreground">
         <p>Loading scene...</p>
@@ -55,6 +57,7 @@ export function ScenePage() {
         isGM={effectiveIsGM && isSceneCreator}
         needsThumbnail={effectiveIsGM && scene.isCreator && !scene.thumbnailUrl}
         thumbnailUrl={effectiveIsGM && scene.isCreator ? scene.thumbnailUrl : undefined}
+        mapTiles={mapTiles}
         sceneId={sceneId}
         remotePlayerId={remotePlayerId}
       />
