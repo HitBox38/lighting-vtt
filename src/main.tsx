@@ -2,7 +2,7 @@ import { AnalyticsIdentity } from "./components/atoms/AnalyticsIdentity";
 import { analyticsEnabled, appRelease } from "./lib/analyticsContext";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { ClerkProvider, useAuth } from "@clerk/react";
+import { ClerkProvider } from "@clerk/react";
 import { shadcn } from "@clerk/ui/themes";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PostHogProvider } from "@posthog/react";
 import posthog from "posthog-js";
 import { convexClient } from "./lib/convex";
+import { useConvexAuthFromClerk } from "./lib/convexAuth";
 import { createPostHogConsentController } from "./lib/posthogConsent";
 import { COOKIE_CONSENT_KEY, readCookieConsent, useCookieConsentStore } from "./stores/cookieConsentStore";
 import { createAnalyticsPrivacyOptions } from "./lib/analyticsPrivacy";
@@ -71,7 +72,7 @@ createRoot(document.getElementById("root")!).render(
             },
           }}>
           <AnalyticsIdentity />
-          <ConvexProviderWithClerk client={convexClient} useAuth={useAuth}>
+          <ConvexProviderWithClerk client={convexClient} useAuth={useConvexAuthFromClerk}>
             <QueryClientProvider client={queryClient}>
               <RouterProvider router={router}/>
             </QueryClientProvider>
