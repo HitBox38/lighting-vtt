@@ -8,7 +8,16 @@ type Save = { args: { id: string; lights: Item[]; mirrors: Item[]; tokenTemplate
 const saves: Save[] = [];
 const toasts: string[] = [];
 const location = { href: "https://test.invalid/scene?id=one", search: "?id=one", host: "test.invalid" };
+const listeners: Record<string, (event: { preventDefault: () => void }) => void> = {};
+const addEventListener = (type: string, run: (typeof listeners)[string]) => { listeners[type] = run; };
+const page = { visibilityState: "visible" };
+const kept = new Map<string, string>();
 Object.assign(globalThis, {
+  addEventListener,
+  ...(process.argv[2] === "reload" ? {
+    document: page,
+    sessionStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); }, removeItem: (key: string) => { kept.delete(key); } },
+  } : {}),
   window: { location },
   BroadcastChannel: class { addEventListener() {} removeEventListener() {} postMessage() {} },
 });
@@ -168,6 +177,77 @@ if (scenario === "library") {
   assert.equal(status(), "idle", "undoing the rejected edit clears the error");
   assert.equal(saves.length, 5);
   assert.deepEqual(events, ["persisted visit-2"], "each visit reports only its own saves");
+}
+
+if (scenario === "reload") {
+  /** True when the browser would ask before it leaves. */
+  const reload = () => {
+    let asks = false;
+    listeners.beforeunload({ preventDefault: () => { asks = true; } });
+    return asks;
+  };
+  assert.equal(reload(), false, "nothing changed, so nothing is asked");
+  // The edit is sent at once, and the browser asks until it has arrived.
+  edit("a");
+  await advance(1000);
+  assert.equal(reload(), true);
+  assert.deepEqual(sent(), [["one", "a"]]);
+  assert.equal(reload(), true);
+  saves[0].resolve(); await settle();
+  assert.equal(reload(), false);
+  await advance(5000);
+  assert.equal(saves.length, 1, "nothing is sent twice");
+  // An edit that was undone leaves nothing to save.
+  edit("b"); edit("a");
+  assert.equal(reload(), false);
+  // Phones hide a page before they close it, and ask nothing.
+  edit("c");
+  page.visibilityState = "hidden"; listeners.visibilitychange({ preventDefault() {} });
+  assert.deepEqual(sent().at(-1), ["one", "c"]);
+  // The server's limit is respected, also while leaving.
+  saves[1].reject(limited(3000)); await settle();
+  assert.equal(reload(), true);
+  assert.equal(saves.length, 2);
+  await advance(3000);
+  assert.deepEqual(sent().at(-1), ["one", "c"]);
+  assert.equal(saves.length, 3);
+  // A rejected edit is not saved either.
+  saves[2].reject(tooLarge()); await settle();
+  assert.equal(reload(), true);
+
+  // The page goes away without an answer. The next one shows the edit again and saves it, together with what changed elsewhere.
+  const nextPage = (stored: string[]) => {
+    useLightStore.setState({ sceneId: null, creatorId: null, initialStateHash: null } as never);
+    useTokenStore.setState({ tokens: [] });
+    open("one", stored);
+    return useTokenStore.getState().tokens.map(({ id }) => id).join();
+  };
+  edit("a", "kept");
+  await advance(1000);
+  reload();
+  assert.equal(saves.length, 4);
+  assert.equal(nextPage(["a", "elsewhere"]), "a,kept,elsewhere");
+  await advance(2000);
+  assert.deepEqual(sent().at(-1), ["one", "a,kept,elsewhere"]);
+  assert.equal(saves.length, 5);
+  // Once saved, a later reload brings nothing back.
+  page.visibilityState = "hidden"; listeners.visibilitychange({ preventDefault() {} });
+  saves[4].resolve(); await settle();
+  assert.equal(nextPage(["a"]), "a");
+  // The save did arrive after all: nothing changes and nothing is sent.
+  edit("a", "late");
+  reload();
+  const count = saves.length;
+  assert.equal(nextPage(["a", "late"]), "a,late");
+  await advance(5000);
+  assert.equal(saves.length, count);
+  // Another account in the same tab does not get it.
+  edit("a", "late", "private");
+  reload();
+  const [[key, value]] = [...kept];
+  kept.set(key, value.replace('"creatorId":"dm"', '"creatorId":"someone-else"'));
+  assert.equal(nextPage(["a", "late"]), "a,late");
+  assert.equal(kept.size, 0);
 }
 
 if (scenario === "another-scene") {

@@ -3,6 +3,7 @@ import { getAnalyticsContext } from "@/lib/analyticsContext";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { LightPreset, TokenInstance } from "@shared/index";
+import { mergeItems, type ItemEdit } from "@shared/sceneEdits";
 import { ConvexError } from "convex/values";
 import { toast } from "sonner";
 
@@ -108,6 +109,15 @@ let trackPage: (sceneId: string | null) => () => void = () => () => {};
  */
 export const trackScenePage = (sceneId: string | null) => trackPage(sceneId);
 
+/** Each window has one persister, which fills this in. */
+let restoreEdits: () => void = () => {};
+
+/** After loading a scene for its creator: brings back what this tab had not saved when it was reloaded. */
+export const restoreUnsavedEdits = () => restoreEdits();
+
+/** Per tab, so it survives a reload. Only a duplicated tab starts with a copy, and restoring that merges the same edits. */
+const unsavedKey = (sceneId: string) => `lighting-vtt:unsaved-scene:v1:${sceneId}`;
+
 type TokenMove = Pick<TokenInstance, "id" | "x" | "y">;
 
 /** Each window has one persister, which fills this in. */
@@ -129,6 +139,10 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   const expectedHash = (owner: SceneSession) =>
     owner.inFlight ? owner.inFlight.hash : owner.unresolved.length ? null : owner.savedHash;
 
+  /** What `hash` changes compared to anything of this tab that the server may have; undefined when that is unknown. */
+  const editsSince = (owner: SceneSession, hash: string) =>
+    owner.savedHash === null ? undefined : listEdits([owner.savedHash, ...owner.unresolved.map((save) => save.hash)], hash);
+
   /** Every change goes through here, so an earlier "saved" never replaces a newer status. */
   const setStatus = (saveStatus: LightStoreState["saveStatus"]) => {
     if (savedDisplayTimer) clearTimeout(savedDisplayTimer);
@@ -140,7 +154,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   const send = (owner: SceneSession, scene: ReturnType<typeof readScene>) => {
     const save = { hash: hashScene(scene) };
     // Another tab or device may have saved the same scene since, so the server only takes over what changed here.
-    const edits = owner.savedHash === null ? undefined : listEdits([owner.savedHash, ...owner.unresolved.map(({ hash }) => hash)], save.hash);
+    const edits = editsSince(owner, save.hash);
     owner.inFlight = save;
     owner.unresolved.push(save);
     owner.sentTokens.push(scene.tokens);
@@ -164,6 +178,8 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
         if (owner.inFlight !== save) return;
         owner.inFlight = null;
         owner.failed = false;
+        // Kept when the page was hidden or about to close; a later reload must not bring it back.
+        if (!owner.waiting) globalThis.sessionStorage?.removeItem(unsavedKey(owner.sceneId));
         if (measurable() && owner.trackedFailure) capture(ANALYTICS_EVENTS.SceneAutosaveRecovered, properties);
         owner.trackedFailure = false;
         if (session === owner) setStatus("saved");
@@ -238,6 +254,34 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     persistTimer = setTimeout(() => saveCurrent(owner), Math.max(pause, retryAt - Date.now()));
   };
 
+  /** Saves a waiting edit now, or as soon as the server accepts saves again. */
+  const saveWaiting = () => {
+    if (!session?.waiting) return;
+    if (persistTimer) clearTimeout(persistTimer);
+    if (retryAt > Date.now()) saveAfter(session, 0);
+    else saveCurrent(session);
+  };
+
+  /** The page may be about to close, and a save sent this late often does not arrive. True when something is not saved yet. */
+  const keepUnsaved = () => {
+    saveWaiting();
+    if (!session) return false;
+    const { sceneId, creatorId } = session;
+    if (lightStore.getState().sceneId !== sceneId || lightStore.getState().creatorId !== creatorId) return false;
+    const scene = readScene(sceneId, creatorId, lightStore, tokenStore);
+    const edits = editsSince(session, hashScene(scene));
+    if (!edits?.length) {
+      globalThis.sessionStorage?.removeItem(unsavedKey(sceneId));
+      return false;
+    }
+    try {
+      sessionStorage.setItem(unsavedKey(sceneId), JSON.stringify({ ...scene, edits }));
+    } catch (error) {
+      console.warn("Could not keep unsaved changes for a reload:", error);
+    }
+    return true;
+  };
+
   const schedulePersist = () => {
     const { sceneId, creatorId, initialStateHash } = lightStore.getState();
     if (session && (session.sceneId !== sceneId || session.creatorId !== creatorId)) leave(session, sceneId);
@@ -281,11 +325,43 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
     return () => {
       if (session?.sceneId !== sceneId) return;
       session.pageClosed = true;
-      if (!session.waiting) return;
-      if (persistTimer) clearTimeout(persistTimer);
-      if (retryAt > Date.now()) saveAfter(session, 0);
-      else saveCurrent(session);
+      saveWaiting();
     };
   };
+
+  restoreEdits = () => {
+    if (!session) return;
+    const { sceneId, creatorId } = session;
+    if (lightStore.getState().sceneId !== sceneId || lightStore.getState().creatorId !== creatorId) return;
+    try {
+      const kept = sessionStorage.getItem(unsavedKey(sceneId));
+      if (!kept) return;
+      // First, so content that cannot be shown does not come back on every reload.
+      sessionStorage.removeItem(unsavedKey(sceneId));
+      const { edits, ...unsaved } = JSON.parse(kept) as ReturnType<typeof readScene> & { edits: ItemEdit[] };
+      if (unsaved.creatorId !== creatorId) return;
+      const loaded = readScene(sceneId, creatorId, lightStore, tokenStore);
+      lightStore.setState({
+        lights: mergeItems(loaded.lights, unsaved.lights, edits).items,
+        mirrors: mergeItems(loaded.mirrors, unsaved.mirrors, edits).items,
+        effects: mergeItems(loaded.effects, unsaved.effects, edits).items,
+      });
+      tokenStore.getState().applySyncedTokens(
+        mergeItems(loaded.tokenTemplates, unsaved.tokenTemplates, edits).items,
+        mergeItems(loaded.tokens, unsaved.tokens, edits).items,
+      );
+    } catch (error) {
+      console.warn("Could not restore unsaved changes:", error);
+    }
+  };
+
+  globalThis.addEventListener?.("beforeunload", (event) => {
+    if (keepUnsaved()) event.preventDefault();
+  });
+  // Phones hide, reload and close pages without that event.
+  globalThis.addEventListener?.("pagehide", keepUnsaved);
+  globalThis.addEventListener?.("visibilitychange", () => {
+    if (document.visibilityState === "hidden") keepUnsaved();
+  });
   return schedulePersist;
 };
