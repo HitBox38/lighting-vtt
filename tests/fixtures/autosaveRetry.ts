@@ -32,7 +32,7 @@ const advance = async (ms: number) => {
 };
 const limited = (retryAfter: number) => new ConvexError({ kind: "RateLimited", name: "sceneEdit", retryAfter, message: "Too many changes at once. Try again in 9 seconds." });
 
-const state = { sceneId: "scene", creatorId: "dm", lights: [] as object[], mirrors: [], effects: [], initialStateHash: "loaded", saveStatus: "idle" };
+const state = { sceneId: "scene", creatorId: "dm", lights: [] as object[], mirrors: [], effects: [], initialStateHash: "{}", saveStatus: "idle" };
 const tokens = { tokenTemplates: [], tokens: [{ id: "first" }] as object[] };
 const lightStore = { getState: () => state, setState: (partial: object) => Object.assign(state, partial) };
 const persist = createScenePersister(lightStore as never, { getState: () => ({ ...tokens, updateTokenInstance: (id: string, partial: object) => {
@@ -207,7 +207,7 @@ assert.equal(state.saveStatus, "saving");
 saves.at(-1)!.reject(new ConvexError("This scene is too large to save.")); await settle();
 assert.equal(state.saveStatus, "error");
 state.sceneId = "third";
-state.initialStateHash = "loaded";
+state.initialStateHash = "{}";
 persist();
 assert.equal(state.saveStatus, "idle");
 await advance(2000);

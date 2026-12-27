@@ -29,7 +29,7 @@ globalThis.setTimeout = ((callback: () => void) => { timers.set(++nextTimer, cal
 globalThis.clearTimeout = ((id: number) => { timers.delete(id); }) as unknown as typeof clearTimeout;
 const flushPromises = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
 const runTimer = () => { const [id, fn] = [...timers.entries()].at(-1)!; timers.delete(id); fn(); };
-const state = { sceneId: "scene-a", creatorId: "account-a", lights: [], mirrors: [], effects: [], initialStateHash: "unchanged", saveStatus: "idle" };
+const state = { sceneId: "scene-a", creatorId: "account-a", lights: [], mirrors: [], effects: [], initialStateHash: "{}", saveStatus: "idle" };
 const lightStore = { getState: () => state, setState: (partial: object) => Object.assign(state, partial) };
 const tokenState = { tokenTemplates: [], tokens: [] as object[] };
 const tokenStore = { getState: () => tokenState };
@@ -89,7 +89,7 @@ for (const outcome of ["resolve", "reject"] as const) {
   assert.equal(state.saveStatus, "idle", "a late result does not reach another view");
   assert.equal(events.length, eventCount);
   // Undoing the late edit after returning must reach the server, which may hold that edit.
-  Object.assign(state, creatorView, { initialStateHash: "reloaded" });
+  Object.assign(state, creatorView, { initialStateHash: "{}" });
   tokenState.tokens = [{ id: `saved-${outcome}` }];
   persist(); runTimer();
   assert.notEqual(settle!, pending, "the returning creator's state is compared with the reloaded scene");

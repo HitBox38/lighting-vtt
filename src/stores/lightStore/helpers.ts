@@ -19,6 +19,7 @@ import {
   effectInstanceSchema,
   sanitizeEffectInstances,
 } from "@shared/effects";
+import type { ItemEdit } from "@shared/sceneEdits";
 
 import { createId } from "@/lib/createId";
 import type { AddEffectInput } from "@/stores/lightStore/types";
@@ -104,4 +105,26 @@ export const computeStateHash = (
   tokens: TokenInstance[],
 ): string => {
   return JSON.stringify({ lights, mirrors, effects, tokenTemplates, tokens });
+};
+
+type Item = Record<string, unknown> & { id: string };
+
+const itemsOf = (stateHash: string) =>
+  new Map(Object.values(JSON.parse(stateHash) as Record<string, Item[]>).flat().map((item) => [item.id, item]));
+
+/**
+ * The items and fields in which `next` differs from any of the states that the server may have from this tab:
+ * its last finished save, or one still on its way. All are results of `computeStateHash`.
+ */
+export const listEdits = (known: string[], next: string): ItemEdit[] => {
+  const after = itemsOf(next);
+  const edits = new Map<string, Set<string>>();
+  for (const before of known.map(itemsOf)) {
+    for (const id of new Set([...before.keys(), ...after.keys()])) {
+      const [old, item] = [before.get(id), after.get(id)];
+      const fields = Object.keys({ ...old, ...item }).filter((field) => JSON.stringify(old?.[field]) !== JSON.stringify(item?.[field]));
+      if (fields.length) edits.set(id, new Set([...(edits.get(id) ?? []), ...fields]));
+    }
+  }
+  return [...edits].map(([id, fields]) => ({ id, fields: [...fields] }));
 };
