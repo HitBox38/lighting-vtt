@@ -116,6 +116,27 @@ Keep `@babel/core` on version 7 until `babel-plugin-react-compiler` supports Bab
 With Babel 8 it skips some components without an error, including the main scene layers;
 `tests/reactCompiler.test.ts` checks for that.
 
+### Tiles for large maps
+
+Off unless `MAP_TILES=true` is set in the Convex environment. Then a map longer than 4096 px opens
+as a 2048 px overview, and the 512 px tiles in view load at full size on top of it. Smaller maps
+never change.
+
+- **Making tiles:** when the creator opens such a scene on a computer, the page cuts the map it
+  already has in memory, in the background, and uploads the files. Phones and tablets never cut.
+  Until then, and wherever tiles fail, everyone gets the original map, which is always kept.
+- **Storage:** the tiles take about as much room as the original and count toward the creator's
+  500 MB. An 8192 px map is 257 files. UploadThing calls back once for each, and every callback
+  runs three Convex functions, so tiling one such map costs about 770 function calls, once.
+- **Unfinished uploads** are never shown. Their files are deleted after a failure, or after
+  90 minutes when the tab was closed.
+- **Memory:** `src/components/templates/GameCanvas/mapTileLayer.ts` has the limits, 64 MB of tiles
+  on touch devices and 192 MB on others.
+- **Limits:** custom effects that call `sampleMap()` see the overview. Safari cannot encode WebP,
+  so a creator who only uses Safari gets no tiles, and neither do maps with see-through parts.
+
+Unsetting the variable brings back the original maps at once; stored tiles stay for later.
+
 ### Preview Production Build
 
 ```bash

@@ -5,6 +5,14 @@ export interface MapPreview {
   height: number;
 }
 
+/** Where the files of a map cut into tiles are; `keys` are in the order of `mapTileGrid`. */
+export interface MapTileSet {
+  width: number;
+  height: number;
+  baseUrl: string;
+  keys: string[];
+}
+
 export interface GameCanvasProps {
   mapUrl: string;
   isGM?: boolean;
@@ -12,4 +20,6 @@ export interface GameCanvasProps {
   sceneId?: string | null;
   needsThumbnail?: boolean;
   thumbnailUrl?: string;
+  /** "missing" lets this page make the tiles of a large map. */
+  mapTiles?: MapTileSet | "missing" | null;
 }

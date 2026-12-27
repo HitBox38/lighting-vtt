@@ -23,6 +23,7 @@ import type * as lib_thumbnailProcess from "../lib/thumbnailProcess.js";
 import type * as lib_thumbnailRuntime from "../lib/thumbnailRuntime.js";
 import type * as lib_tokenMoves from "../lib/tokenMoves.js";
 import type * as lib_uploadthingRouter from "../lib/uploadthingRouter.js";
+import type * as mapTiles from "../mapTiles.js";
 import type * as players from "../players.js";
 import type * as scenes from "../scenes.js";
 import type * as thumbnailActions from "../thumbnailActions.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   "lib/thumbnailRuntime": typeof lib_thumbnailRuntime;
   "lib/tokenMoves": typeof lib_tokenMoves;
   "lib/uploadthingRouter": typeof lib_uploadthingRouter;
+  mapTiles: typeof mapTiles;
   players: typeof players;
   scenes: typeof scenes;
   thumbnailActions: typeof thumbnailActions;

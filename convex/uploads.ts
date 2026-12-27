@@ -3,7 +3,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 
 const MAX_STORED_BYTES = 500 * 1024 * 1024;
 // Upload URLs are valid for one hour; leave time for an upload that starts late.
-const RESERVATION_MS = 90 * 60 * 1000;
+export const RESERVATION_MS = 90 * 60 * 1000;
 
 async function findUsage(ctx: MutationCtx, ownerId: string) {
   return await ctx.db.query("uploadUsage")
@@ -11,22 +11,37 @@ async function findUsage(ctx: MutationCtx, ownerId: string) {
     .unique();
 }
 
+export async function reserveStorage(ctx: MutationCtx, ownerId: string, bytes: number): Promise<string | null> {
+  const now = Date.now();
+  const usage = await findUsage(ctx, ownerId);
+  const reservations = (usage?.reservations ?? []).filter((entry) => entry.expiresAt > now);
+  const committed = reservations.reduce((sum, entry) => sum + entry.bytes, usage?.usedBytes ?? 0);
+  if (committed + bytes > MAX_STORED_BYTES) return null;
+  const id = crypto.randomUUID();
+  reservations.push({ id, bytes, expiresAt: now + RESERVATION_MS });
+  if (usage) await ctx.db.patch(usage._id, { reservations });
+  else await ctx.db.insert("uploadUsage", { ownerId, usedBytes: 0, reservations });
+  return id;
+}
+
+/** Ends a reservation and counts what was really stored: 0 when the upload came to nothing. */
+export async function settleStorage(ctx: MutationCtx, ownerId: string, reservationId: string | undefined, storedBytes: number) {
+  const usage = await findUsage(ctx, ownerId);
+  if (usage) {
+    await ctx.db.patch(usage._id, {
+      usedBytes: usage.usedBytes + storedBytes,
+      reservations: usage.reservations.filter((entry) => entry.id !== reservationId),
+    });
+  } else if (storedBytes > 0) {
+    await ctx.db.insert("uploadUsage", { ownerId, usedBytes: storedBytes, reservations: [] });
+  }
+}
+
 /** Sets aside storage before an upload URL is issued. Returns null when the account is full. */
 export const reserve = internalMutation({
   args: { ownerId: v.string(), bytes: v.number() },
   returns: v.union(v.string(), v.null()),
-  handler: async (ctx, args) => {
-    const now = Date.now();
-    const usage = await findUsage(ctx, args.ownerId);
-    const reservations = (usage?.reservations ?? []).filter((entry) => entry.expiresAt > now);
-    const committed = reservations.reduce((sum, entry) => sum + entry.bytes, usage?.usedBytes ?? 0);
-    if (committed + args.bytes > MAX_STORED_BYTES) return null;
-    const id = crypto.randomUUID();
-    reservations.push({ id, bytes: args.bytes, expiresAt: now + RESERVATION_MS });
-    if (usage) await ctx.db.patch(usage._id, { reservations });
-    else await ctx.db.insert("uploadUsage", { ownerId: args.ownerId, usedBytes: 0, reservations });
-    return id;
-  },
+  handler: (ctx, args) => reserveStorage(ctx, args.ownerId, args.bytes),
 });
 
 /** Gives back a reservation for which no upload URL was issued. */
@@ -34,12 +49,7 @@ export const releaseReservation = internalMutation({
   args: { ownerId: v.string(), reservationId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const usage = await findUsage(ctx, args.ownerId);
-    if (usage) {
-      await ctx.db.patch(usage._id, {
-        reservations: usage.reservations.filter((entry) => entry.id !== args.reservationId),
-      });
-    }
+    await settleStorage(ctx, args.ownerId, args.reservationId, 0);
     return null;
   },
 });
@@ -79,16 +89,7 @@ export const recordCompleted = internalMutation({
       return null;
     }
     await ctx.db.insert("uploadedFiles", args);
-    const usage = await findUsage(ctx, args.ownerId);
-    const usedBytes = (usage?.usedBytes ?? 0) + (args.size ?? 0);
-    if (usage) {
-      await ctx.db.patch(usage._id, {
-        usedBytes,
-        reservations: usage.reservations.filter((entry) => entry.id !== reservationId),
-      });
-    } else {
-      await ctx.db.insert("uploadUsage", { ownerId: args.ownerId, usedBytes, reservations: [] });
-    }
+    await settleStorage(ctx, args.ownerId, reservationId, args.size ?? 0);
     return null;
   },
 });
