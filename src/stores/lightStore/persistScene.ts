@@ -115,7 +115,7 @@ let restoreEdits: () => void = () => {};
 /** After loading a scene for its creator: brings back what this tab had not saved when it was reloaded. */
 export const restoreUnsavedEdits = () => restoreEdits();
 
-/** Per tab, so it survives a reload but never reaches another tab. */
+/** Per tab, so it survives a reload. Only a duplicated tab starts with a copy, and restoring that merges the same edits. */
 const unsavedKey = (sceneId: string) => `lighting-vtt:unsaved-scene:v1:${sceneId}`;
 
 type TokenMove = Pick<TokenInstance, "id" | "x" | "y">;
@@ -332,6 +332,7 @@ export const createScenePersister = (lightStore: LightStoreApi, tokenStore: Toke
   restoreEdits = () => {
     if (!session) return;
     const { sceneId, creatorId } = session;
+    if (lightStore.getState().sceneId !== sceneId || lightStore.getState().creatorId !== creatorId) return;
     try {
       const kept = sessionStorage.getItem(unsavedKey(sceneId));
       if (!kept) return;
