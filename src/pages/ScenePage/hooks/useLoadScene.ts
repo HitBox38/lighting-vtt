@@ -5,6 +5,7 @@ import type { EffectInstance } from "@shared/effects";
 import { getSceneCreatorId } from "@/pages/ScenePage/helpers";
 import type { SceneSnapshot } from "@/pages/ScenePage/types";
 import { useLightStore } from "@/stores/lightStore/lightStore";
+import { restoreUnsavedEdits } from "@/stores/lightStore/persistScene";
 import { useTokenStore } from "@/stores/tokenStore/tokenStore";
 
 export function useLoadScene(
@@ -39,6 +40,7 @@ export function useLoadScene(
       (scene.tokens ?? []) as TokenInstance[],
     );
     lastAppliedUpdatedAtRef.current = scene.updatedAt ?? null;
+    restoreUnsavedEdits();
   }, [scene, sceneId, loadScene, loadSceneTokens, sceneLoaded]);
 
   return { sceneLoaded, lastAppliedUpdatedAtRef };
