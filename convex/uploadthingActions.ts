@@ -44,7 +44,7 @@ export const handleRequest = internalAction({
     const utHandler = createRouteHandler({
       router: createUploadRouter(args.ownerId,
         (upload) => ctx.runMutation(internal.uploads.recordCompleted, upload),
-        (ownerId) => spamLimiter.limit(ctx, "uploadFile", { key: ownerId }),
+        (ownerId, name) => spamLimiter.limit(ctx, name, { key: ownerId }),
         async (ownerId, bytes) => {
           const reservationId = await ctx.runMutation(internal.uploads.reserve, { ownerId, bytes });
           if (reservationId !== null) {

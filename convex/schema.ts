@@ -271,7 +271,46 @@ export default defineSchema({
     activePlayerIds: v.optional(v.array(v.string())),
   })
     .index("by_creatorId", ["creatorId"])
+    .index("by_creatorId_and_updatedAt", ["creatorId", "updatedAt"])
     .index("by_inviteCode", ["inviteCode"]),
+
+  /** One small row per scene, so scene lists do not read whole scenes. See lib/sceneSummaries.ts. */
+  sceneSummaries: defineTable({
+    sceneId: v.id("scenes"),
+    sceneCreationTime: v.number(),
+    creatorId: v.string(),
+    name: v.string(),
+    mapUrl: v.string(),
+    thumbnailUrl: v.optional(v.string()),
+    updatedAt: v.number(),
+    lightCount: v.number(),
+    presetCount: v.number(),
+  })
+    .index("by_sceneId", ["sceneId"])
+    .index("by_creatorId_and_updatedAt", ["creatorId", "updatedAt"]),
+
+  /** Every scene of the creator last saved at or before `upTo` has a correct summary. Clearing this table switches summaries off. */
+  sceneSummaryMarks: defineTable({ creatorId: v.string(), upTo: v.number() }).index("by_creatorId", ["creatorId"]),
+
+  /** One row per scene: tokens moved since a job last wrote them into the scene. Used while `SPLIT_TOKEN_MOVES` is on. */
+  tokenMoves: defineTable({
+    sceneId: v.id("scenes"),
+    creatorId: v.string(),
+    moved: v.array(v.object({
+      id: v.string(),
+      x: v.number(),
+      y: v.number(),
+      /** The position in the scene; the move counts only while it is still there (`isMoveOf`). */
+      from: v.object({ x: v.number(), y: v.number() }),
+      /** As in the scene, so players are not sent hidden tokens. */
+      hidden: v.optional(v.boolean()),
+      /** Where a player's move started, to recognize a save by a DM who had not seen it (`keepUnseenMoves`). */
+      replaced: v.optional(v.object({ x: v.number(), y: v.number(), at: v.number() })),
+    })),
+    /** Names the job that writes these moves into the scene. */
+    startedAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_sceneId", ["sceneId"]),
 
   /** One row per scene, so a heartbeat neither reads nor rewrites the scene itself. */
   dmPresence: defineTable({
@@ -333,19 +372,8 @@ export default defineSchema({
     .searchIndex("search_public_effects", { searchField: "publicSearchText", filterFields: ["visibility", "publicCategory"] })
     .index("by_author", ["authorId"])
     .index("by_author_and_name", ["authorId", "name"])
-    .index("by_visibility", ["visibility", "updatedAt"])
     .index("by_visibility_and_name", ["visibility", "name"])
-    .index("by_visibility_and_category", [
-      "visibility",
-      "category",
-      "updatedAt",
-    ])
     .index("by_author_and_category", ["authorId", "category", "updatedAt"])
-    .index("by_visibility_and_category_and_name", [
-      "visibility",
-      "category",
-      "name",
-    ])
     .index("by_author_and_category_and_name", [
       "authorId",
       "category",

@@ -1,4 +1,5 @@
 import { Graphics as PixiGraphics } from "pixi.js";
+import { shallow } from "zustand/shallow";
 import type { Light } from "@shared/index";
 
 import {
@@ -86,11 +87,12 @@ const drawLineLight = (
   );
 };
 
-export const drawLights = (
+const drawInto = (
   graphics: PixiGraphics,
   lights: Light[],
   reflectionData: Map<string, LightReflectionData>,
 ): void => {
+  graphics.clear();
   for (const light of lights) {
     const alpha = light.intensity ?? 1;
     const reflection = reflectionData.get(light.id);
@@ -110,4 +112,46 @@ export const drawLights = (
       }
     }
   }
+};
+
+interface DrawnLights {
+  shapes: Map<string, { light: Light; reflection: LightReflectionData | undefined }>;
+  /** Ids of the lights in the `moving` Graphics. */
+  apart: Set<string>;
+}
+
+const drawn = new WeakMap<PixiGraphics, DrawnLights>();
+
+/**
+ * Draws the lights that changed since the last call into `moving` and all others into `still`.
+ * A drag changes the same lights on every step, so `still` is only rebuilt on its first step.
+ * The mask is a stencil: which Graphics a light is in, and in what order, cannot be seen.
+ */
+export const drawLights = (
+  still: PixiGraphics,
+  moving: PixiGraphics,
+  lights: Light[],
+  reflectionData: Map<string, LightReflectionData>,
+): void => {
+  const last = drawn.get(still);
+  const shapes: DrawnLights["shapes"] = new Map();
+  const changed = new Set<string>();
+  for (const light of lights) {
+    const reflection = reflectionData.get(light.id);
+    shapes.set(light.id, { light, reflection });
+    const before = last?.shapes.get(light.id);
+    if (last && (before?.light !== light || before.reflection !== reflection)) {
+      changed.add(light.id);
+    }
+  }
+  for (const id of last?.shapes.keys() ?? []) {
+    if (!shapes.has(id)) changed.add(id);
+  }
+  if (last && changed.size === 0) return;
+
+  drawn.set(still, { shapes, apart: changed });
+  if (!last || !shallow(changed, last.apart)) {
+    drawInto(still, lights.filter((light) => !changed.has(light.id)), reflectionData);
+  }
+  drawInto(moving, lights.filter((light) => changed.has(light.id)), reflectionData);
 };
