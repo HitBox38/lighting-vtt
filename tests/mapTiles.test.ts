@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { convexTest } from "convex-test";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { api, internal } from "../convex/_generated/api";
-import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { mapTileGrid } from "../shared/mapTiles";
 import { registerRateLimiter } from "./helpers/rateLimiter";
@@ -44,6 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
+  setSystemTime();
   for (const [name, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -58,7 +58,7 @@ async function setup() {
     players: [{ id: "p", clerkUserId: "player", playerName: "P", characterName: "C", tokenInstanceIds: [] }],
   }));
   const as = (subject: string) => t.withIdentity({ subject });
-  const request = (subject: string, { count = FILES, size = 1000, name = (i: number) => `${i}.webp`, input = { sceneId, ...SIZE } as unknown } = {}) =>
+  const request = (subject: string, { count = FILES, size = 1000, name = (i: number) => `${i}.webp`, input = { sceneId, uploadId: "tab", ...SIZE } as unknown } = {}) =>
     as(subject).fetch("/api/uploadthing?slug=mapTileUploader&actionType=upload", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ files: Array.from({ length: count }, (_, i) => ({ name: name(i), type: "image/webp", size })), input }),
@@ -81,21 +81,35 @@ async function setup() {
   const files = () => t.run((ctx) => ctx.db.query("mapTileFiles").collect());
   const scheduled = async (name: string) => (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect()))
     .filter((job) => job.name.includes(name));
+  const finish = (subject: string, uploadId = "tab") => as(subject).mutation(api.mapTiles.finish, { sceneId, uploadId });
+  const discard = (subject: string, uploadId = "tab") => as(subject).mutation(api.mapTiles.discard, { sceneId, uploadId });
+  /** Runs the newest scheduled look at a set, as if its time had come. */
+  const check = async () => {
+    const { args, scheduledTime } = (await scheduled("mapTiles:check")).at(-1)!;
+    setSystemTime(scheduledTime);
+    await t.mutation(internal.mapTiles.check, args[0]);
+  };
   const get = (subject: string) => as(subject).query(api.mapTiles.get, { sceneId });
-  return { t, sceneId, as, request, complete, usage, sets, files, scheduled, get };
+  return { t, sceneId, request, complete, finish, discard, check, usage, sets, files, scheduled, get };
 }
 
 test("only maps longer than 4096 px get tiles, which cover the whole map", () => {
   for (const [width, height] of [[4096, 4096], [100, 100], [16385, 100], [0, 5000], [5000.5, 100], [Number.NaN, 5000]]) {
     expect(mapTileGrid(width, height)).toBeNull();
   }
-  expect(mapTileGrid(8192, 8192)).toEqual({ columns: 16, rows: 16, fileCount: 257 });
-  expect(mapTileGrid(4097, 513)).toEqual({ columns: 9, rows: 2, fileCount: 19 });
-  expect(mapTileGrid(16384, 16384)?.fileCount).toBe(1025);
+  expect(mapTileGrid(4097, 513)).toEqual({ levels: [{ width: 4097, height: 513, columns: 9, rows: 2, firstFile: 1 }], fileCount: 19 });
+  // Half the size follows while that is clearly more than the overview.
+  expect(mapTileGrid(8192, 5461)).toEqual({ fileCount: 1 + 16 * 11 + 8 * 6, levels: [
+    { width: 8192, height: 5461, columns: 16, rows: 11, firstFile: 1 },
+    { width: 4096, height: 2731, columns: 8, rows: 6, firstFile: 177 },
+  ] });
+  expect(mapTileGrid(16384, 1)?.levels.map(({ height }) => height)).toEqual([1, 1, 1]);
+  // The most files the upload route takes.
+  expect(mapTileGrid(16384, 16384)?.fileCount).toBe(1345);
 });
 
 test("finished tiles count once toward storage, and only people in the scene can read them", async () => {
-  const { t, sceneId, as, request, complete, usage, files, get } = await setup();
+  const { t, sceneId, request, complete, finish, discard, usage, files, get } = await setup();
   expect(await get("dm")).toBe("missing");
   expect((await request("dm")).status).toBe(200);
   expect(await usage()).toMatchObject({ usedBytes: 0, reservations: [{ bytes: FILES * 1000 }] });
@@ -104,8 +118,8 @@ test("finished tiles count once toward storage, and only people in the scene can
   await complete(3);
   expect(await get("dm")).toBeNull();
 
-  await expect(as("player").mutation(api.mapTiles.finish, { sceneId })).rejects.toThrow("no map tiles");
-  expect(await as("dm").mutation(api.mapTiles.finish, { sceneId })).toBe(true);
+  await expect(finish("player")).rejects.toThrow("no map tiles");
+  await finish("dm");
   expect(await usage()).toMatchObject({ usedBytes: FILES * 900, reservations: [] });
   expect(await files()).toEqual([]);
   const tiles = { ...SIZE, baseUrl: "https://files.invalid/f/", keys: Array.from({ length: FILES }, (_, i) => `key-${i}`) };
@@ -116,7 +130,7 @@ test("finished tiles count once toward storage, and only people in the scene can
 
   // Late: a repeat of a stored file changes nothing, and its set can no longer be discarded or replaced.
   await complete(3);
-  await as("dm").mutation(api.mapTiles.discard, { sceneId });
+  await discard("dm");
   expect((await request("dm")).status).toBe(403);
   expect(await get("player")).toEqual(tiles);
   expect(await usage()).toMatchObject({ usedBytes: FILES * 900, reservations: [] });
@@ -126,10 +140,10 @@ test("finished tiles count once toward storage, and only people in the scene can
 test("only the creator can upload, and only the exact tiles of a large map", async () => {
   const { sceneId, request, usage, sets } = await setup();
   expect((await request("player")).status).toBe(403);
-  expect((await request("dm", { input: { sceneId: "not-a-scene", ...SIZE } })).status).toBe(403);
+  expect((await request("dm", { input: { sceneId: "not-a-scene", uploadId: "tab", ...SIZE } })).status).toBe(403);
   for (const wrong of [
     { count: FILES - 1 }, { count: FILES + 1 }, { name: () => "0.webp" }, { size: 0 },
-    { input: { sceneId, width: 4096, height: 4096 } }, { input: { sceneId } },
+    { input: { sceneId, uploadId: "tab", width: 4096, height: 4096 } }, { input: { sceneId, uploadId: "tab" } }, { input: { sceneId, ...SIZE } },
   ]) expect((await request("dm", wrong)).status).toBe(400);
   // 19 files of 4 MB are more than a map's tiles may take together.
   expect((await request("dm", { size: 4 * 1024 * 1024 })).status).toBe(403);
@@ -149,10 +163,12 @@ test("a full account gets no tiles, and a second tab cannot start while the firs
 });
 
 test("a partial upload is never shown, and its files are deleted even when the provider fails at first", async () => {
-  const { t, sceneId, as, request, complete, usage, sets, files, scheduled, get } = await setup();
+  const { t, request, complete, finish, discard, usage, sets, files, scheduled, get } = await setup();
   await request("dm");
   for (const i of [0, 1, 2]) await complete(i);
-  expect(await as("dm").mutation(api.mapTiles.finish, { sceneId })).toBe(false);
+  await finish("dm");
+  expect(await get("dm")).toBeNull();
+  await discard("dm");
   const [{ _id: setId }] = await sets();
   expect(await scheduled("deleteMapTiles")).toHaveLength(1);
   // One more was on its way.
@@ -179,10 +195,10 @@ test("a partial upload is never shown, and its files are deleted even when the p
 });
 
 test("a set whose files cannot be deleted does not stop the scene from getting tiles", async () => {
-  const { t, sceneId, as, request, complete, sets, get } = await setup();
+  const { t, request, complete, finish, discard, sets, get } = await setup();
   await request("dm");
   await complete(0, "old-0");
-  await as("dm").mutation(api.mapTiles.discard, { sceneId });
+  await discard("dm");
   const [{ _id: oldId }] = await sets();
   deleteSucceeds = false;
   await t.action(internal.uploadthingActions.deleteMapTiles, { setId: oldId, attempt: 24 });
@@ -197,38 +213,82 @@ test("a set whose files cannot be deleted does not stop the scene from getting t
   deleteSucceeds = true;
   await t.action(internal.uploadthingActions.deleteMapTiles, { setId: oldId });
   expect(deleted).toEqual([["old-0"]]);
-  expect(await as("dm").mutation(api.mapTiles.finish, { sceneId })).toBe(true);
+  await finish("dm");
   expect(await get("player")).toMatchObject(SIZE);
 });
 
-test("a tab closed halfway is cleaned up by itself, but never a finished set", async () => {
-  const { t, sceneId, as, request, complete, sets, scheduled } = await setup();
+test("callbacks that arrive after the browser is done still finish the tiles", async () => {
+  const { request, complete, finish, check, usage, scheduled, get } = await setup();
   await request("dm");
-  await complete(0);
-  const [{ _id: setId }] = await sets();
-  const [expiry] = await scheduled("expire");
-  expect(expiry.args).toEqual([{ setId }]);
-  expect(expiry.scheduledTime - expiry._creationTime).toBeGreaterThan(60 * 60_000);
-  await t.mutation(internal.mapTiles.expire, { setId });
-  expect((await sets())[0].status).toBe("discarded");
-  await t.action(internal.uploadthingActions.deleteMapTiles, { setId });
-  expect(deleted).toEqual([["key-0"]]);
+  for (let i = 0; i < FILES - 2; i++) await complete(i);
+  await finish("dm");
+  await finish("dm");
+  // One from the start of the upload, and one from the first call.
+  expect(await scheduled("mapTiles:check")).toHaveLength(2);
+  const waits = [];
+  for (const late of [FILES - 1, FILES - 2]) {
+    expect(await get("dm")).toBeNull();
+    await check();
+    waits.push((await scheduled("mapTiles:check")).at(-1)!.args[0].delay);
+    await complete(late);
+  }
+  expect(waits).toEqual([8000, 16_000]);
+  await check();
+  expect(await get("player")).toMatchObject(SIZE);
+  expect(await usage()).toMatchObject({ usedBytes: FILES * 900, reservations: [] });
+  expect(await scheduled("deleteMapTiles")).toEqual([]);
+});
 
+test("a tab closed halfway frees its scene 5 minutes after its last file, and cannot touch the next tab's tiles", async () => {
+  const { t, request, complete, finish, discard, check, sets, get } = await setup();
+  const start = Date.now();
+  setSystemTime(start);
   await request("dm");
+  const closed = issued.at(-1);
+  setSystemTime(start + 4 * 60_000);
+  await complete(0);
+  // Slow, but not stopped.
+  await check();
+  expect((await sets())[0].status).toBe("uploading");
+  expect((await request("dm")).status).toBe(403);
+  await check();
+  expect(Date.now() - start).toBeLessThanOrEqual(10 * 60_000 + 100);
+  const [{ _id: setId, status }] = await sets();
+  expect(status).toBe("discarded");
+
+  const next = await request("dm", { input: { sceneId: (await sets())[0].sceneId, uploadId: "next tab", ...SIZE } });
+  expect(next.status).toBe(200);
+  await complete(1, "old-1", closed);
+  await expect(finish("dm")).rejects.toThrow("no map tiles");
+  await discard("dm");
+  await t.action(internal.uploadthingActions.deleteMapTiles, { setId });
+  expect(deleted).toEqual([["key-0", "old-1"]]);
   for (let i = 0; i < FILES; i++) await complete(i, `new-${i}`);
-  await as("dm").mutation(api.mapTiles.finish, { sceneId });
-  const ready = (await sets())[0]._id as Id<"mapTiles">;
+  await finish("dm", "next tab");
+  expect(await get("player")).toMatchObject(SIZE);
+
+  // Whatever is still scheduled leaves a finished set alone.
+  const [{ _id: ready }] = await sets();
+  await check();
   await t.mutation(internal.mapTiles.expire, { setId: ready });
   await t.action(internal.uploadthingActions.deleteMapTiles, { setId: ready });
   expect((await sets())[0].status).toBe("ready");
   expect(deleted).toHaveLength(1);
 });
 
-test("while the switch is off nothing is made or shown, and finished tiles come back with it", async () => {
-  const { sceneId, as, request, complete, get } = await setup();
+test("a tab closed after its last file still gives the scene its tiles", async () => {
+  const { request, complete, check, get } = await setup();
   await request("dm");
   for (let i = 0; i < FILES; i++) await complete(i);
-  await as("dm").mutation(api.mapTiles.finish, { sceneId });
+  await check();
+  expect(await get("player")).toMatchObject(SIZE);
+});
+
+test("while the switch is off nothing is made or shown, and finished tiles come back with it", async () => {
+  const { request, complete, finish, get } = await setup();
+  await request("dm");
+  for (let i = 0; i < FILES; i++) await complete(i);
+  await finish("dm");
   for (const value of [undefined, "false"]) {
     if (value === undefined) delete process.env.MAP_TILES;
     else process.env.MAP_TILES = value;

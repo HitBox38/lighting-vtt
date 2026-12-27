@@ -241,6 +241,10 @@ export default defineSchema({
     height: v.number(),
     status: v.union(v.literal("uploading"), v.literal("ready"), v.literal("discarded")),
     reservationId: v.string(),
+    /** Chosen by the tab that uploads, so a tab that lost its set cannot touch the next one. Older sets have none. */
+    uploadId: v.optional(v.string()),
+    /** `finish` was called, so calling it again does nothing. */
+    sent: v.optional(v.boolean()),
     /** Set when ready: where the files are, and each file's key in the order of `mapTileGrid`. */
     baseUrl: v.optional(v.string()),
     keys: v.optional(v.array(v.string())),

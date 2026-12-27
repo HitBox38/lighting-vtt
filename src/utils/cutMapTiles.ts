@@ -40,14 +40,21 @@ export async function cutMapTiles(map: ImageBitmap): Promise<File[] | null> {
   } finally {
     overview.close();
   }
-  for (let y = 0; y < height; y += TILE_SIZE) {
-    for (let x = 0; x < width; x += TILE_SIZE) {
-      const tile = await createImageBitmap(map, x, y, Math.min(TILE_SIZE, width - x), Math.min(TILE_SIZE, height - y));
-      try {
-        if (!await add(tile)) return null;
-      } finally {
-        tile.close();
+  for (const [index, level] of grid.levels.entries()) {
+    const image = index === 0 ? map : await shrinkImage(await createImageBitmap(map), 1 / 2 ** index);
+    try {
+      for (let y = 0; y < level.height; y += TILE_SIZE) {
+        for (let x = 0; x < level.width; x += TILE_SIZE) {
+          const tile = await createImageBitmap(image, x, y, Math.min(TILE_SIZE, level.width - x), Math.min(TILE_SIZE, level.height - y));
+          try {
+            if (!await add(tile)) return null;
+          } finally {
+            tile.close();
+          }
+        }
       }
+    } finally {
+      if (image !== map) image.close();
     }
   }
   return files;

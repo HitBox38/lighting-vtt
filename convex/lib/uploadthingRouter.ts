@@ -9,7 +9,7 @@ type CompletedUpload = { key: string; ownerId: string; url: string; size: number
 type UploadLimit = "uploadFile" | "uploadThumbnail" | "uploadMapTiles";
 
 export interface MapTileUploads {
-  begin: (set: { ownerId: string; sceneId: string; width: number; height: number; fileCount: number; bytes: number }) =>
+  begin: (set: { ownerId: string; sceneId: string; uploadId: string; width: number; height: number; fileCount: number; bytes: number }) =>
     Promise<{ setId?: string; refused?: string }>;
   recordFile: (file: { setId: string; index: number; key: string; url: string; size: number }) => Promise<unknown>;
 }
@@ -74,9 +74,12 @@ export function createUploadRouter(
   return {
     imageUploader: uploader("16MB", 16 * 1024 * 1024, "uploadFile"),
     thumbnailUploader: uploader("512KB", 512 * 1024, "uploadThumbnail"),
-    /** All files of one map in one request. File `n` of `mapTileGrid` is called `n.webp`. */
-    mapTileUploader: f({ "image/webp": { maxFileSize: "4MB", maxFileCount: 1025 } }, { awaitServerData: true })
-      .input(z.object({ sceneId: z.string(), width: z.number(), height: z.number() }))
+    /**
+     * All files of one map in one request. File `n` of `mapTileGrid` is called `n.webp`. The browser does not
+     * wait for the callback of each file, which takes longer than sending it; `mapTiles.finish` waits for them all.
+     */
+    mapTileUploader: f({ "image/webp": { maxFileSize: "4MB", maxFileCount: 1345 } }, { awaitServerData: false })
+      .input(z.object({ sceneId: z.string(), uploadId: z.string().max(64), width: z.number(), height: z.number() }))
       .middleware(async ({ files, input }) => {
         const ownerId = await requireAllowance("uploadMapTiles");
         const valid = files.length === mapTileGrid(input.width, input.height)?.fileCount

@@ -28,7 +28,7 @@ const settle = () => new Promise((done) => setImmediate(done));
 const { createMapTileLayer } = await import("../../src/components/templates/GameCanvas/mapTileLayer");
 
 const MB = 1024 * 1024;
-function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 800 }, memoryLimit = undefined as number | undefined } = {}) {
+function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 800 }, resolution = 1, memoryLimit = undefined as number | undefined } = {}) {
   requests = [];
   const updates = new Set<() => void>();
   let onGpu = 0;
@@ -37,7 +37,7 @@ function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 80
   const app = {
     screen, canvas,
     ticker: { add: (update: () => void) => updates.add(update), remove: (update: () => void) => updates.delete(update) },
-    renderer: { resolution: 1, texture: { initSource: (source: { once(name: string, run: () => void): void }) => {
+    renderer: { resolution, texture: { initSource: (source: { once(name: string, run: () => void): void }) => {
       most = Math.max(most, ++onGpu);
       source.once("destroy", () => onGpu--);
     } } },
@@ -46,22 +46,25 @@ function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 80
   const layer = camera.addChild(new Container());
   const { fileCount } = mapTileGrid(width, height)!;
   const keys = Array.from({ length: fileCount }, (_, i) => String(i));
-  const destroy = createMapTileLayer(app as unknown as Application, layer, { width, height, baseUrl: "https://files.invalid/", keys }, memoryLimit);
+  const destroy = createMapTileLayer(app as unknown as Application, layer, { width, height, baseUrl: "https://files.invalid/", keys }, memoryLimit, memoryLimit);
   const frame = () => { for (const update of updates) update(); };
   const look = (x: number, y: number, zoom = 1) => {
     camera.scale.set(zoom);
     camera.position.set(-x * zoom, -y * zoom);
     frame();
   };
-  /** Answers everything asked for until the view is complete. */
+  /** Answers everything asked for until the view is complete. Returns how much that was. */
   const load = async () => {
+    let answered = 0;
     for (let quiet = 0; quiet < 2;) {
       const waiting = requests.splice(0);
+      answered += waiting.length;
       quiet = waiting.length ? 0 : quiet + 1;
       for (const request of waiting) request.answer();
       await settle();
       for (let i = 0; i < 4; i++) frame();
     }
+    return answered;
   };
   const places = () => (layer.children as Sprite[]).map(({ x, y }) => `${x / 512},${y / 512}`).sort();
   return { app, canvas, camera, layer, updates, destroy, frame, look, load, places, gpu: () => onGpu, most: () => most };
@@ -145,7 +148,7 @@ s.app.ticker = null as never;
 s.destroy();
 assert.deepEqual([s.gpu(), open], [0, 0]);
 
-// The limit holds for a long tour at every zoom, also when the view alone needs more. Its middle is sharp then.
+// The limit holds for a long tour at every zoom, also when the view alone needs more.
 for (const [memoryLimit, screen] of [[20 * MB, { width: 1000, height: 800 }], [6 * MB, { width: 3840, height: 2160 }]] as const) {
   s = scene({ memoryLimit, screen });
   for (let i = 0; i < 12; i++) {
@@ -173,5 +176,74 @@ touch = true;
 s = scene({ screen: { width: 1366, height: 1024 } });
 for (let i = 0; i < 12; i++) { s.look((i % 4) * 1800, Math.floor(i / 4) * 1800, 0.6); await s.load(); }
 assert.ok(s.most() <= 64 && s.most() > 30, `${s.most()} tiles`);
+s.destroy();
+
+// On phones and a tablet, at every zoom and place, the whole view comes from the smallest level that is sharp enough.
+const { levels } = mapTileGrid(8192, 8192)!;
+for (const [width, height, resolution, needed] of [[390, 844, 3, 66], [440, 956, 3, 91], [412, 915, 3.5, 98], [1024, 1366, 2, 108]]) {
+  const name = `${width}x${height}@${resolution}`;
+  s = scene({ screen: { width, height }, resolution });
+  // Just over the point where the full map is needed, a view takes the most tiles.
+  const hardest = 0.501 / resolution;
+  let most = 0;
+  for (const zoom of [0.27 / resolution, 1, 0.4 / resolution, 0.5, hardest, 0.3, 0.55 / resolution, 0.2]) {
+    const expected = levels[zoom * resolution <= 0.5 ? 1 : 0];
+    for (let i = 0; i < 6; i++) {
+      const view = { x: 700 + i * 333, y: 500 + i * 277, width: width / zoom, height: height / zoom };
+      s.look(view.x, view.y, zoom);
+      await s.load();
+      const tiles = (s.layer.children as Sprite[]).filter(({ visible }) => visible);
+      const size = 512 * 8192 / expected.width;
+      assert.ok(tiles.every((tile) => tile.width === size), `${name}: mixed or wrong levels at ${zoom}`);
+      let inView = 0;
+      for (let x = Math.floor(view.x / size); x * size < Math.min(8192, view.x + view.width); x++) {
+        for (let y = Math.floor(view.y / size); y * size < Math.min(8192, view.y + view.height); y++) {
+          inView++;
+          assert.ok(tiles.some((tile) => tile.x === x * size && tile.y === y * size), `${name}: a gap at ${zoom}`);
+        }
+      }
+      // Only the view itself may take more than 64 MB. What earlier views left is gone once it is complete.
+      assert.ok(s.gpu() <= Math.max(64, inView), `${name}: ${s.gpu()} tiles for ${inView} in view at ${zoom}`);
+      most = Math.max(most, inView);
+    }
+  }
+  assert.ok(most > 48 && most <= needed && s.most() <= 112, `${name}: ${s.most()} tiles, ${most} in view`);
+
+  // Zooming in to there, the tiles on the screen stay until sharper ones cover them.
+  s.look(700, 500, 0.48 / resolution);
+  await s.load();
+  s.look(700, 500, hardest);
+  let uncovered = 0;
+  while (requests.length > 0) {
+    requests.shift()!.answer();
+    await settle();
+    s.frame();
+    const tiles = (s.layer.children as Sprite[]).filter(({ visible }) => visible);
+    let gaps = 0;
+    for (let x = 750; x < 700 + width / hardest; x += 256) for (let y = 550; y < Math.min(8192, 500 + height / hardest); y += 256) {
+      if (!tiles.some((tile) => x >= tile.x && x < tile.x + tile.width && y >= tile.y && y < tile.y + tile.height)) gaps++;
+    }
+    uncovered = Math.max(uncovered, gaps);
+  }
+  assert.equal(uncovered, 0, `${name}: the overview shows again`);
+  assert.ok(s.most() <= 112, `${name}: ${s.most()} tiles`);
+  // Zoomed out to the overview, nothing more is needed.
+  s.look(0, 0, hardest);
+  await s.load();
+  s.look(0, 0, 0.2 / resolution);
+  assert.ok(s.gpu() <= 64, `${name}: ${s.gpu()} tiles behind the overview`);
+  s.destroy();
+}
+
+s = scene({ screen: { width: 390, height: 844 }, resolution: 3 });
+s.look(3000, 3000, 0.2);
+await s.load();
+// While another level loads, the tiles of the last one stay. A short pan asks for the next ones only.
+s.look(3000, 3000, 0.12);
+assert.ok((s.layer.children as Sprite[]).some(({ visible, width }) => visible && width === 512));
+await s.load();
+s.look(3300, 3300, 0.12);
+const asked = await s.load();
+assert.ok(asked <= 17, `${asked} requests`);
 s.destroy();
 console.log("map tile layer verified");
