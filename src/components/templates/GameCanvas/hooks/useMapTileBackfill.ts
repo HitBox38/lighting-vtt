@@ -29,17 +29,17 @@ export function useMapTileBackfill(sceneId: string | null, mapTexture: Texture |
     if (!mapTileGrid(image.width, image.height) || !canCutMapTiles() || attempted.has(id)) return;
     attempted.add(id);
     const size = { width: image.width, height: image.height };
+    const uploadId = crypto.randomUUID();
     let begun = false;
     try {
       // Throws when the scene is closed meanwhile and its map released.
       const files = await cutMapTiles(image);
       if (!files) return;
-      await uploadMapTiles(id, size, files, getToken, () => { begun = true; });
-      await finish({ sceneId: id });
+      await uploadMapTiles(id, uploadId, size, files, getToken, () => { begun = true; });
+      await finish({ sceneId: id, uploadId });
     } catch (error) {
       console.warn("Could not make map tiles:", error);
-      // Never another tab's: that one makes the server refuse this one before it begins.
-      if (begun) await discard({ sceneId: id }).catch(() => {});
+      if (begun) await discard({ sceneId: id, uploadId }).catch(() => {});
     }
   });
 

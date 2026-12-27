@@ -1,13 +1,13 @@
 import { ImageSource, Sprite, Texture, type Application, type Container } from "pixi.js";
-import { mapTileGrid, OVERVIEW_SIDE, TILE_SIZE } from "@shared/mapTiles";
+import { mapTileGrid, OVERVIEW_SIDE, TILE_SIZE, type MapTileLevel } from "@shared/mapTiles";
 import type { MapTileSet } from "@/components/templates/GameCanvas/types";
 import { requestFrame } from "@/lib/renderOnChange";
 import { decodeImage } from "@/utils/decodeImage";
 
 const TILE_BYTES = TILE_SIZE * TILE_SIZE * 4;
-/** As much as a 4096 px map. The most a phone shows at once is about 20 MB, a tablet 45 MB. */
+/** As much as a 4096 px map. */
 const TOUCH_MEMORY_LIMIT = 64 * 1024 * 1024;
-/** A 4K screen at the lowest zoom shows up to 170 MB. */
+/** A 4K screen shows up to 160 MB. */
 const DESKTOP_MEMORY_LIMIT = 192 * 1024 * 1024;
 /** Tiles being downloaded, decoded or waiting for the GPU. Each is decoded once, to 1 MB. */
 const MAX_LOADING = 6;
@@ -17,9 +17,10 @@ const MAX_ATTEMPTS = 3;
 const RETRY_MS = 1000;
 
 /**
- * Keeps the full-size tiles that `layer`'s parent, the camera, shows in `layer`, plus one ring around
- * them. The overview lies underneath, so a tile that is late or missing only looks softer. Tiles never
- * take more GPU memory than `memoryLimit`: when the view alone needs more, its edges keep the overview.
+ * Keeps the tiles that `layer`'s parent, the camera, shows in `layer`, plus one ring around them. They all
+ * come from one level: the smallest with a pixel for every pixel of the screen. Tiles never take more GPU
+ * memory than `memoryLimit`: when the view alone needs more, all of it comes from a smaller level, so no part
+ * is softer than the rest. The overview lies underneath, for a tile that is late or missing.
  */
 export function createMapTileLayer(
   app: Application,
@@ -29,7 +30,7 @@ export function createMapTileLayer(
 ): () => void {
   const grid = mapTileGrid(width, height);
   if (!grid) return () => {};
-  const { columns, rows } = grid;
+  const { levels } = grid;
   const overviewScale = OVERVIEW_SIDE / Math.max(width, height);
   const maxTiles = Math.floor(memoryLimit / TILE_BYTES);
   const { canvas } = app;
@@ -43,30 +44,56 @@ export function createMapTileLayer(
   const resting = new Set<number>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const stopped = new AbortController();
+  /** Null while the overview is enough. */
+  let level: MapTileLevel | null = null;
+  let inView: number[] = [];
+  /** Those in view, nearest to its middle first, then the ring around them. */
   let wanted: number[] = [];
   let camera = "";
   let contextLost = false;
 
-  /** Files of the tiles in view, nearest to its middle first, then those of the ring around it. */
+  /** How large a tile of `level` is on the screen. */
+  const sizeOnScreen = (level: MapTileLevel) => TILE_SIZE * width / level.width * layer.parent!.scale.x;
+
+  /** Wherever the camera is, so panning never changes the level. */
+  const alwaysFits = (level: MapTileLevel) => {
+    const tileSize = sizeOnScreen(level);
+    return Math.min(level.columns, Math.ceil(app.screen.width / tileSize) + 1)
+      * Math.min(level.rows, Math.ceil(app.screen.height / tileSize) + 1) <= maxTiles;
+  };
+
+  /** Chooses the level and its tiles for where the camera is now. */
   const findWanted = () => {
+    inView = [];
+    wanted = [];
+    level = null;
     const { x, y, scale } = layer.parent!;
-    const left = -x / scale.x / TILE_SIZE;
-    const top = -y / scale.y / TILE_SIZE;
-    const right = left + app.screen.width / scale.x / TILE_SIZE;
-    const bottom = top + app.screen.height / scale.y / TILE_SIZE;
+    const density = scale.x * app.renderer.resolution;
+    if (density <= overviewScale) return;
+    const enough = levels.filter((candidate) => candidate.width / width >= density).length - 1;
+    level = levels.slice(Math.max(0, enough)).find(alwaysFits) ?? null;
+    if (!level) return;
+
+    const { columns, rows, firstFile } = level;
+    const tileSize = sizeOnScreen(level);
+    const left = -x / tileSize;
+    const top = -y / tileSize;
+    const right = left + app.screen.width / tileSize;
+    const bottom = top + app.screen.height / tileSize;
     const found: { file: number; ring: boolean; distance: number }[] = [];
     for (let row = Math.max(0, Math.floor(top) - 1); row <= Math.min(rows - 1, Math.floor(bottom) + 1); row++) {
       for (let column = Math.max(0, Math.floor(left) - 1); column <= Math.min(columns - 1, Math.floor(right) + 1); column++) {
         found.push({
-          file: 1 + row * columns + column,
+          file: firstFile + row * columns + column,
           ring: column + 1 <= left || column >= right || row + 1 <= top || row >= bottom,
           distance: Math.hypot(column + 0.5 - (left + right) / 2, row + 0.5 - (top + bottom) / 2),
         });
       }
     }
+    inView = found.filter(({ ring }) => !ring).map(({ file }) => file);
     // The map is off screen.
-    if (found.every(({ ring }) => ring)) return [];
-    return found.sort((a, b) => Number(a.ring) - Number(b.ring) || a.distance - b.distance)
+    if (inView.length === 0) return;
+    wanted = found.sort((a, b) => Number(a.ring) - Number(b.ring) || a.distance - b.distance)
       .slice(0, maxTiles).map(({ file }) => file);
   };
 
@@ -130,9 +157,9 @@ export function createMapTileLayer(
     const next = [x, y, scale.x, app.screen.width, app.screen.height, resolution].join();
     if (next === camera) return;
     camera = next;
-    // Until then the overview has a pixel for every pixel of the screen.
-    layer.visible = scale.x * resolution > overviewScale;
-    wanted = layer.visible ? findWanted() : [];
+    const oldLevel = level;
+    findWanted();
+    layer.visible = level !== null;
     const keep = new Set(wanted);
     for (const file of [...loading.keys()]) if (!keep.has(file)) abort(file);
     for (const file of wanted) {
@@ -140,12 +167,22 @@ export function createMapTileLayer(
       if (!tile) continue;
       shown.delete(file);
       shown.set(file, tile);
+      // Above what is left of the old level.
+      if (level !== oldLevel) layer.addChild(tile.sprite);
     }
     loadWanted();
   };
 
+  /** Tiles of other levels fill the gaps while this one loads. Then they are hidden, because they are sharper or softer. */
+  const hideOtherLevels = () => {
+    if (!level) return;
+    const end = level.firstFile + level.columns * level.rows;
+    const complete = inView.every((file) => shown.has(file));
+    for (const [file, { sprite }] of shown) sprite.visible = !complete || (file >= level.firstFile && file < end);
+  };
+
   const showTile = ({ file, image }: { file: number; image: ImageBitmap }) => {
-    // Whatever is decoded is wanted, and `wanted` fits the limit, so the first ones are not in view.
+    // Whatever is decoded is wanted and of this level, and `wanted` fits the limit, so the first ones are not in view.
     for (const old of shown.keys()) {
       if (shown.size < maxTiles) break;
       removeTile(old);
@@ -156,7 +193,13 @@ export function createMapTileLayer(
     image.close();
     const texture = new Texture({ source });
     const sprite = new Sprite(texture);
-    sprite.position.set(((file - 1) % columns) * TILE_SIZE, Math.floor((file - 1) / columns) * TILE_SIZE);
+    const { width: levelWidth, height: levelHeight, columns, firstFile } = level!;
+    const [scaleX, scaleY] = [width / levelWidth, height / levelHeight];
+    sprite.scale.set(scaleX, scaleY);
+    sprite.position.set(
+      ((file - firstFile) % columns) * TILE_SIZE * scaleX,
+      Math.floor((file - firstFile) / columns) * TILE_SIZE * scaleY,
+    );
     layer.addChild(sprite);
     shown.set(file, { sprite, texture });
     loading.delete(file);
@@ -165,8 +208,8 @@ export function createMapTileLayer(
   const update = () => {
     if (contextLost) return;
     followCamera();
-    if (decoded.length === 0) return;
     for (const tile of decoded.splice(0, UPLOADS_PER_FRAME)) showTile(tile);
+    hideOtherLevels();
     if (decoded.length > 0) requestFrame(app);
     loadWanted();
   };

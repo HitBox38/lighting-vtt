@@ -24,7 +24,7 @@ globalThis.Worker = class {
   terminate() {}
   postMessage({ image, resizeWidth, resizeHeight }: { image: { close(): void }; resizeWidth: number; resizeHeight: number }) {
     image.close();
-    queueMicrotask(() => this.onmessage({ data: { small: bitmap(resizeWidth, resizeHeight, "overview") } }));
+    queueMicrotask(() => this.onmessage({ data: { small: bitmap(resizeWidth, resizeHeight, "small") } }));
   }
 } as never;
 let screenSize = { width: 1920, height: 1080 };
@@ -39,7 +39,13 @@ const map = (width: number, height: number) => ({ width, height }) as ImageBitma
 const files = (await cutMapTiles(map(4500, 600)))!;
 assert.deepEqual(files.map(({ name, type }) => `${name} ${type}`), Array.from({ length: 19 }, (_, i) => `${i}.webp image/webp`));
 assert.deepEqual([drawn[0], drawn[1], drawn[9], drawn[10], drawn[18]],
-  ["overview 2048x273", "0,0 512x512", "4096,0 404x512", "0,512 512x88", "4096,512 404x88"]);
+  ["small 2048x273", "0,0 512x512", "4096,0 404x512", "0,512 512x88", "4096,512 404x88"]);
+assert.equal(open, 0);
+
+// Then the same again from the map at half its size.
+drawn = [];
+assert.equal((await cutMapTiles(map(6000, 1000)))!.length, 1 + 12 * 2 + 6);
+assert.deepEqual([drawn[0], drawn[24], drawn[25], drawn[30]], ["small 2048x341", "5632,512 368x488", "0,0 512x500", "2560,0 440x500"]);
 assert.equal(open, 0);
 
 // Small maps, see-through maps and browsers without a WebP encoder keep the original.

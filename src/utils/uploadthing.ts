@@ -186,13 +186,14 @@ export async function uploadThumbnail(
 /** Uploads the files of `cutMapTiles` in one request. `onBegin` runs once the server has opened a tile set for them. */
 export async function uploadMapTiles(
   sceneId: string,
+  uploadId: string,
   size: { width: number; height: number },
   files: File[],
   getToken: Parameters<typeof authenticatedUploadHeaders>[0],
   onBegin: () => void,
 ) {
   await helpers.uploadFiles("mapTileUploader", {
-    files, input: { sceneId, width: size.width, height: size.height }, headers: authenticatedUploadHeaders(getToken), onUploadBegin: onBegin,
+    files, input: { sceneId, uploadId, width: size.width, height: size.height }, headers: authenticatedUploadHeaders(getToken), onUploadBegin: onBegin,
   });
 }
 

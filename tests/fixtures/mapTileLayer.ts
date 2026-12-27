@@ -28,7 +28,7 @@ const settle = () => new Promise((done) => setImmediate(done));
 const { createMapTileLayer } = await import("../../src/components/templates/GameCanvas/mapTileLayer");
 
 const MB = 1024 * 1024;
-function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 800 }, memoryLimit = undefined as number | undefined } = {}) {
+function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 800 }, resolution = 1, memoryLimit = undefined as number | undefined } = {}) {
   requests = [];
   const updates = new Set<() => void>();
   let onGpu = 0;
@@ -37,7 +37,7 @@ function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 80
   const app = {
     screen, canvas,
     ticker: { add: (update: () => void) => updates.add(update), remove: (update: () => void) => updates.delete(update) },
-    renderer: { resolution: 1, texture: { initSource: (source: { once(name: string, run: () => void): void }) => {
+    renderer: { resolution, texture: { initSource: (source: { once(name: string, run: () => void): void }) => {
       most = Math.max(most, ++onGpu);
       source.once("destroy", () => onGpu--);
     } } },
@@ -53,15 +53,18 @@ function scene({ width = 8192, height = 8192, screen = { width: 1000, height: 80
     camera.position.set(-x * zoom, -y * zoom);
     frame();
   };
-  /** Answers everything asked for until the view is complete. */
+  /** Answers everything asked for until the view is complete. Returns how much that was. */
   const load = async () => {
+    let answered = 0;
     for (let quiet = 0; quiet < 2;) {
       const waiting = requests.splice(0);
+      answered += waiting.length;
       quiet = waiting.length ? 0 : quiet + 1;
       for (const request of waiting) request.answer();
       await settle();
       for (let i = 0; i < 4; i++) frame();
     }
+    return answered;
   };
   const places = () => (layer.children as Sprite[]).map(({ x, y }) => `${x / 512},${y / 512}`).sort();
   return { app, canvas, camera, layer, updates, destroy, frame, look, load, places, gpu: () => onGpu, most: () => most };
@@ -145,7 +148,7 @@ s.app.ticker = null as never;
 s.destroy();
 assert.deepEqual([s.gpu(), open], [0, 0]);
 
-// The limit holds for a long tour at every zoom, also when the view alone needs more. Its middle is sharp then.
+// The limit holds for a long tour at every zoom, also when the view alone needs more.
 for (const [memoryLimit, screen] of [[20 * MB, { width: 1000, height: 800 }], [6 * MB, { width: 3840, height: 2160 }]] as const) {
   s = scene({ memoryLimit, screen });
   for (let i = 0; i < 12; i++) {
@@ -173,5 +176,40 @@ touch = true;
 s = scene({ screen: { width: 1366, height: 1024 } });
 for (let i = 0; i < 12; i++) { s.look((i % 4) * 1800, Math.floor(i / 4) * 1800, 0.6); await s.load(); }
 assert.ok(s.most() <= 64 && s.most() > 30, `${s.most()} tiles`);
+s.destroy();
+
+// On a phone, at every zoom and place, the whole view comes from one level, and that level stays the same while panning.
+s = scene({ screen: { width: 390, height: 844 }, resolution: 3 });
+const { levels } = mapTileGrid(8192, 8192)!;
+const used: number[] = [];
+for (const zoom of [0.09, 1, 0.12, 0.5, 0.15, 0.3, 0.17, 0.2]) {
+  const seen = new Set<number>();
+  for (let i = 0; i < 6; i++) {
+    const view = { x: 700 + i * 333, y: 500 + i * 277, width: 390 / zoom, height: 844 / zoom };
+    s.look(view.x, view.y, zoom);
+    await s.load();
+    const tiles = (s.layer.children as Sprite[]).filter(({ visible }) => visible);
+    const [size] = new Set(tiles.map(({ width }) => width));
+    assert.ok(tiles.every(({ width }) => width === size), `mixed levels at ${zoom}`);
+    seen.add(8192 / (size / 512));
+    for (let x = Math.floor(view.x / size); x * size < Math.min(8192, view.x + view.width); x++) {
+      for (let y = Math.floor(view.y / size); y * size < Math.min(8192, view.y + view.height); y++) {
+        assert.ok(tiles.some((tile) => tile.x === x * size && tile.y === y * size), `a gap at ${zoom}`);
+      }
+    }
+  }
+  assert.equal(seen.size, 1, `the level changed while panning at ${zoom}`);
+  used.push(...seen);
+}
+assert.deepEqual([...new Set(used)], [levels[1].width, levels[0].width]);
+assert.ok(s.most() <= 64, `${s.most()} tiles`);
+
+// While another level loads, the tiles of the last one stay. A short pan asks for the next ones only.
+s.look(3000, 3000, 0.12);
+assert.ok((s.layer.children as Sprite[]).some(({ visible, width }) => visible && width === 512));
+await s.load();
+s.look(3300, 3300, 0.12);
+const asked = await s.load();
+assert.ok(asked <= 17, `${asked} requests`);
 s.destroy();
 console.log("map tile layer verified");

@@ -119,19 +119,21 @@ With Babel 8 it skips some components without an error, including the main scene
 ### Tiles for large maps
 
 Off unless `MAP_TILES=true` is set in the Convex environment. Then a map longer than 4096 px opens
-as a 2048 px overview, and the 512 px tiles in view load at full size on top of it. Smaller maps
-never change.
+as a 2048 px overview, and the 512 px tiles in view load on top of it. They come from the full map
+or, when zoomed out, from a copy at half its size (and at a quarter for maps over 10240 px). Smaller
+maps never change.
 
 - **Making tiles:** when the creator opens such a scene on a computer, the page cuts the map it
   already has in memory, in the background, and uploads the files. Phones and tablets never cut.
   Until then, and wherever tiles fail, everyone gets the original map, which is always kept.
 - **Storage:** the tiles take about as much room as the original and count toward the creator's
-  500 MB. An 8192 px map is 257 files. UploadThing calls back once for each, and every callback
-  runs three Convex functions, so tiling one such map costs about 770 function calls, once.
-- **Unfinished uploads** are never shown. Their files are deleted after a failure, or after
-  90 minutes when the tab was closed.
+  500 MB. An 8192 px map is 321 files. UploadThing calls back once for each, and every callback
+  runs three Convex functions, so tiling one such map costs about 960 function calls, once.
+- **Unfinished uploads** are never shown. Their files are deleted after a failure, or once no file
+  has arrived for 5 to 10 minutes because the tab was closed. The browser does not wait for the
+  callbacks: the server shows the tiles when the last one is in.
 - **Memory:** `src/components/templates/GameCanvas/mapTileLayer.ts` has the limits, 64 MB of tiles
-  on touch devices and 192 MB on others.
+  on touch devices and 192 MB on others. A view that needs more comes from the smaller copy.
 - **Limits:** custom effects that call `sampleMap()` see the overview. Safari cannot encode WebP,
   so a creator who only uses Safari gets no tiles, and neither do maps with see-through parts.
 
