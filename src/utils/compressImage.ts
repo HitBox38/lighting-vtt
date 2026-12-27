@@ -105,7 +105,7 @@ const THUMBNAIL_SIZE = 640;
 export async function createThumbnail(
   source: Blob | ImageBitmap | HTMLImageElement,
 ): Promise<{ file: File; mapWidth: number; mapHeight: number } | null> {
-  const map = source instanceof Blob ? await createImageBitmap(source) : source;
+  const map = source instanceof Blob ? await decodeImage(source) : source;
   let small: ImageBitmap | undefined;
   try {
     const scale = Math.min(1, THUMBNAIL_SIZE / Math.max(map.width, map.height));
