@@ -25,6 +25,7 @@ import { useCanvasAnalytics } from "./hooks/useCanvasAnalytics";
 import { useOverlayMenus } from "@/components/templates/GameCanvas/hooks/useOverlayMenus";
 import { usePendingEffectPlacement } from "@/components/templates/GameCanvas/hooks/usePendingEffectPlacement";
 import { useRemoteTokenMove } from "@/components/templates/GameCanvas/hooks/useRemoteTokenMove";
+import { useSceneImages } from "@/components/templates/GameCanvas/hooks/useSceneImages";
 import { useThumbnailBackfill } from "@/components/templates/GameCanvas/hooks/useThumbnailBackfill";
 import { useViewportSize } from "@/components/templates/GameCanvas/hooks/useViewportSize";
 import type { GameCanvasProps } from "@/components/templates/GameCanvas/types";
@@ -83,6 +84,7 @@ export function GameCanvas({
     observer.observe(inset);
     return () => observer.disconnect();
   }, []);
+  const releaseImagesAfter = useSceneImages(mapUrl);
   const { mapTexture, mapFailed } = useMapTexture(mapUrl);
   const [openedMapUrl] = useState(mapUrl);
   // The thumbnail belongs to the map this scene was opened with, never to one that replaced it.
@@ -125,7 +127,7 @@ export function GameCanvas({
           mapPreview={mapPreview}
           isGM={isGM}
           containerRef={interaction.attachContainer}
-          onAppInit={(app) => { interaction.handleAppInit(app); setRendererReady(true); }}
+          onAppInit={(app) => { interaction.handleAppInit(app); releaseImagesAfter(app); setRendererReady(true); }}
           sizeEditTokenId={menus.sizeEditTokenId}
           onCloseSizeEdit={menus.handleCloseTokenSizeEdit}
           onOpenLightContextMenu={menus.handleOpenLightContextMenu}
