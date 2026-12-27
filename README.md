@@ -121,7 +121,8 @@ With Babel 8 it skips some components without an error, including the main scene
 Off unless `MAP_TILES=true` is set in the Convex environment. Then a map longer than 4096 px opens
 as a 2048 px overview, and the 512 px tiles in view load on top of it. They come from the full map
 or, when zoomed out, from a copy at half its size (and at a quarter for maps over 10240 px). Smaller
-maps never change, and neither do maps that need more than 321 files, such as a square one over 8192 px.
+maps never change, and neither do maps that need more than 321 files, such as one of 8193 x 8192 or
+12000 x 6000 px.
 
 - **Making tiles:** when the creator opens such a scene on a computer, the page cuts the map it
   already has in memory, in the background, and uploads the files. Phones and tablets never cut.
