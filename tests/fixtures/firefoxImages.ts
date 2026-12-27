@@ -31,6 +31,7 @@ const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Assets, loadTextures, Texture } = await import("pixi.js");
 const { decodeImage } = await import("../../src/utils/decodeImage");
+const { createThumbnail } = await import("../../src/utils/compressImage");
 const { rememberUploadedMap } = await import("../../src/utils/uploadedMap");
 const { useMapTexture } = await import("../../src/components/templates/GameCanvas/hooks/useMapTexture");
 const { useTokenTextures } = await import("../../src/components/organisms/TokenLayer/hooks/useTokenTextures");
@@ -94,6 +95,12 @@ assert.equal(map.mapTexture?.width, 64);
 assert.equal(fetched.length, 1);
 assert.match(fetched[0], /^blob:/);
 assert.equal(decoded.length, 1);
+assert.ok(decoded[0] instanceof FakeImage);
+assert.equal(live.size, 0);
+
+// The library picture of a new map decodes an <img> as well. There is no canvas here, so it stops after that.
+decoded.length = 0;
+await createThumbnail(new Blob(["image"])).catch(() => {});
 assert.ok(decoded[0] instanceof FakeImage);
 assert.equal(live.size, 0);
 
