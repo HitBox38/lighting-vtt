@@ -193,7 +193,9 @@ if (scenario === "remote-move") {
   moveToken!("hero", 30, 40);
   moveToken!("hero", 31, 41);
   await settle();
-  assert.match(toasts[previousCount], /Move not saved/);
+  const inactiveSeat = "Move not saved. This seat is no longer active in this tab.";
+  assert.deepEqual(toasts.slice(previousCount), [inactiveSeat, inactiveSeat],
+    "a move rejection alone cannot distinguish a transfer from removal by the DM");
   assert.deepEqual(toastIds.slice(previousCount), ["player-auth-required", "player-auth-required"],
     "overlapping guest move failures update the same Sonner notification");
 }

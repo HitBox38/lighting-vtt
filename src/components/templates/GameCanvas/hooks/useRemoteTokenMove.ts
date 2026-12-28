@@ -40,7 +40,7 @@ export function useRemoteTokenMove(
         if (error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED") {
           // Multiple moves may be in flight when the old tab loses access. Update one notice.
           toast.error(guestToken
-            ? "Move not saved. Continue in the other tab or rejoin using the invite."
+            ? "Move not saved. This seat is no longer active in this tab."
             : "Sign in as this player, or rejoin using the invite link.", { id: "player-auth-required" });
           return;
         }
