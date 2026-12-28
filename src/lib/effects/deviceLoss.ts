@@ -20,6 +20,26 @@ export interface DeviceLossHandlers {
  * programs must listen and rebuild. Returns an unsubscribe function.
  */
 export function watchDeviceLoss(renderer: Renderer, backend: EffectBackend, handlers: DeviceLossHandlers): () => void {
+  // Pixi can dispose the renderer before React cleans up the effect. Its destroy
+  // runner iterates a fixed list, so never remove a listener from inside that run.
+  let destroyed = false;
+  const unsubscribe = subscribe(renderer, backend, handlers);
+  const lifecycle = {
+    destroy() {
+      destroyed = true;
+      unsubscribe();
+    },
+  };
+  const runner = renderer.runners.destroy;
+  runner.add(lifecycle);
+  return () => {
+    if (destroyed) return;
+    runner.remove(lifecycle);
+    unsubscribe();
+  };
+}
+
+function subscribe(renderer: Renderer, backend: EffectBackend, handlers: DeviceLossHandlers): () => void {
   switch (backend) {
     case "webgl": {
       const canvas = renderer.canvas as HTMLCanvasElement;
@@ -40,7 +60,7 @@ export function watchDeviceLoss(renderer: Renderer, backend: EffectBackend, hand
       let cancelled = false;
       const device = (renderer as WebGPURenderer).gpu.device;
       void device.lost.then((info) => {
-        if (cancelled) return;
+        if (cancelled || info.reason === "destroyed") return;
         handlers.onLost(`device lost: ${info.reason}`);
       });
       return () => {

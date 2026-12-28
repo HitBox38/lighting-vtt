@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
-import { Container, GpuProgram, Rectangle, RendererType, updateRenderGroupTransforms } from "pixi.js";
+import { Container, GpuProgram, Rectangle, RendererType, SystemRunner, updateRenderGroupTransforms } from "pixi.js";
 import type { EffectInstance } from "../../shared/effects";
 import { FakeNode, createTestContainer } from "./reactDom";
 
@@ -8,10 +8,14 @@ const page = createTestContainer("/scene");
 const stage = new Container();
 const camera = stage.addChild(new Container());
 stage.enableRenderGroup();
+const destroy = new SystemRunner("destroy");
+let loseDevice!: (info: { reason: string }) => void;
+const lost = new Promise<{ reason: string }>((resolve) => { loseDevice = resolve; });
+const warnings: string[] = [];
 const app = {
   stage,
   screen: new Rectangle(0, 0, 800, 600),
-  renderer: { type: RendererType.WEBGPU, width: 800, height: 600, gpu: { device: { lost: new Promise(() => {}) } } },
+  renderer: { type: RendererType.WEBGPU, width: 800, height: 600, gpu: { device: { lost } }, runners: { destroy } },
 };
 let requests = 0;
 let animatedRequests = 0;
@@ -26,7 +30,7 @@ mock.module("@pixi/react", () => ({
   useTick: (callback: () => void) => { tick = callback; },
 }));
 mock.module("convex/react", () => ({ useConvexAuth: () => ({ isLoading: false }), useQuery: () => versions }));
-mock.module("sonner", () => ({ toast: { error() {}, warning() {} } }));
+mock.module("sonner", () => ({ toast: { error() {}, warning(message: string) { warnings.push(message); } } }));
 mock.module("../../src/lib/convex", () => ({ convexClient: {} }));
 mock.module("../../src/lib/renderOnChange", () => ({ requestFrame: () => { requests++; }, requestAnimatedFrame: () => { animatedRequests++; } }));
 
@@ -105,5 +109,13 @@ for (const change of [{ params: { size: 2 } }, { x: 420 }, { radius: 90 }, { rot
 }
 assert.ok(await show() > 0, "removing it is drawn");
 assert.equal(frames(), 0);
+// Removing a player can destroy the renderer before React unmounts its effect layer.
+assert.equal(destroy.empty, false);
+destroy.emit();
+destroy.destroy();
+loseDevice({ reason: "unknown" });
+await Promise.resolve();
+assert.deepEqual(warnings, []);
+await act(async () => root.unmount());
 console.log("effect frames verified");
 process.exit(0);
