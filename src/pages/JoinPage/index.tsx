@@ -29,7 +29,8 @@ function JoinContent() {
       signedInLabel={join.user?.fullName ?? join.user?.primaryEmailAddress?.emailAddress}
       onPlayerNameChange={join.setPlayerNameDraft}
       onCharacterNameChange={join.setCharacterName}
-      onJoin={() => void join.handleJoin()}
+      onJoin={(remember) => void join.handleJoin(remember)}
+      onForgetGuest={join.onForgetGuest}
     />
   );
 }

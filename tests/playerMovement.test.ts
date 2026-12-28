@@ -82,18 +82,54 @@ test("legacy guest entries without a private session cannot be reclaimed using t
   expect(await scene()).toEqual(before);
 });
 
-async function setupGuest() {
+async function setupGuest(rememberToken?: string) {
   const fixture = await setup();
   const { t, sceneId } = fixture;
   const guestToken = "a".repeat(64);
   const playerId = await t.mutation(api.players.joinScene, {
-    sceneId, inviteCode: "guest-invite", playerName: "Guest", characterName: "Hero", guestToken,
+    sceneId, inviteCode: "guest-invite", playerName: "Guest", characterName: "Hero", guestToken, rememberToken,
   });
   const dm = t.withIdentity({ subject: "dm" });
   await dm.mutation(api.players.updatePlayer, { sceneId, creatorId: "dm", playerId, tokenInstanceIds: ["token"] });
   await dm.mutation(api.players.setPlayerActive, { sceneId, creatorId: "dm", playerId, active: true });
   return { ...fixture, guestToken, playerId, dm, guestMove: { ...fixture.move, playerId, guestToken } };
 }
+
+test("guest transfer preserves the roster, turn and assignment and retires the previous tab", async () => {
+  const rememberToken = "b".repeat(64);
+  const { t, sceneId, playerId, guestMove, scene, dm } = await setupGuest(rememberToken);
+  const before = await scene();
+  const next = { sceneId, playerId, inviteCode: "guest-invite", rememberToken, guestToken: "c".repeat(64) };
+  const session = await t.run((ctx) => ctx.db.query("guestPlayerSessions").unique());
+  expect(session?.rejoin?.hash).toMatch(/^[0-9a-f]{64}$/);
+  expect(JSON.stringify([session, before])).not.toContain(rememberToken);
+  await expect(t.mutation(api.players.moveToken, { ...guestMove, guestToken: rememberToken })).rejects.toThrow("PLAYER_AUTH_REQUIRED");
+  expect(await t.mutation(api.players.resumeGuestSeat, next)).toBe(true);
+  expect(await scene()).toEqual(before);
+  await expect(t.mutation(api.players.moveToken, guestMove)).rejects.toThrow("PLAYER_AUTH_REQUIRED");
+  await t.mutation(api.players.moveToken, { ...guestMove, guestToken: next.guestToken });
+  expect((await scene())?.tokens?.[0].x).toBe(20);
+  await dm.mutation(api.players.removePlayer, { sceneId, creatorId: "dm", playerId });
+  expect(await t.mutation(api.players.resumeGuestSeat, next)).toBe(false);
+});
+
+test("wrong, expired, signed-in and revoked recovery attempts never enroll or displace anyone", async () => {
+  const rememberToken = "b".repeat(64);
+  const { t, sceneId, playerId, scene, guestMove } = await setupGuest(rememberToken);
+  const next = { sceneId, playerId, inviteCode: "guest-invite", rememberToken, guestToken: "c".repeat(64) };
+  const before = await scene();
+  for (const args of [{ rememberToken: "d".repeat(64) }, { playerId: "signed-player" }, { guestToken: rememberToken }, { inviteCode: "old" }]) {
+    expect(await t.mutation(api.players.resumeGuestSeat, { ...next, ...args })).toBe(false);
+  }
+  expect(await t.withIdentity({ subject: "player" }).mutation(api.players.resumeGuestSeat, next)).toBe(false);
+  await t.run(async (ctx) => {
+    const row = (await ctx.db.query("guestPlayerSessions").unique())!;
+    await ctx.db.patch(row._id, { rejoin: { hash: row.rejoin!.hash, expiresAt: Date.now() - 1 } });
+  });
+  expect(await t.mutation(api.players.resumeGuestSeat, next)).toBe(false);
+  expect(await scene()).toEqual(before);
+  await t.mutation(api.players.moveToken, guestMove);
+});
 
 test("guest capability works anonymously and after optional sign-in without being published", async () => {
   const { t, sceneId, guestMove, guestToken, scene } = await setupGuest();

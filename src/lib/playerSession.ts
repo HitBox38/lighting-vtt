@@ -1,4 +1,4 @@
-import { GUEST_PLAYER_TOKEN_BYTES, isGuestPlayerToken } from "@shared/playerSession";
+import { GUEST_PLAYER_TOKEN_BYTES, GUEST_REJOIN_MS, isGuestPlayerToken } from "@shared/playerSession";
 
 const storageKey = (sceneId: string, playerId: string) =>
   `lighting-vtt:guest-player:v1:${JSON.stringify([sceneId, playerId])}`;
@@ -32,5 +32,43 @@ export function readGuestPlayerToken(sceneId: string, playerId: string): string 
     return isGuestPlayerToken(token) ? token : undefined;
   } catch {
     return undefined;
+  }
+}
+
+// Opt-in recovery only. A scene URL never reads this key or carries either credential.
+const rejoinKey = (sceneId: string) => "lighting-vtt:guest-rejoin:v1:" + sceneId;
+
+export function rememberGuestSeat(sceneId: string, playerId: string, rememberToken: string): boolean {
+  try {
+    localStorage.setItem(rejoinKey(sceneId), JSON.stringify({
+      playerId, rememberToken, expiresAt: Date.now() + GUEST_REJOIN_MS,
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readGuestSeat(sceneId: string): { playerId: string; rememberToken: string } | undefined {
+  try {
+    const key = rejoinKey(sceneId);
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const seat = JSON.parse(raw);
+    if (typeof seat?.playerId === "string" && seat.playerId && isGuestPlayerToken(seat.rememberToken)
+      && typeof seat.expiresAt === "number" && seat.expiresAt > Date.now()) {
+      return { playerId: seat.playerId, rememberToken: seat.rememberToken };
+    }
+  } catch {
+    // A shared or restricted browser may not allow persistent storage.
+    return;
+  }
+}
+
+export function forgetGuestSeat(sceneId: string) {
+  try {
+    localStorage.removeItem(rejoinKey(sceneId));
+  } catch {
+    // The guest can still join in the current tab.
   }
 }

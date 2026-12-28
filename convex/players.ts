@@ -7,7 +7,7 @@ import { assertCreatorMatchesIdentity, getCurrentUserIdOrNull } from "./lib/auth
 import { canAuthenticatePlayer, hashGuestPlayerToken, hasGuestPlayerSession } from "./lib/playerAuth";
 import { canReadScene } from "./lib/sceneAuth";
 import { findTokenMoves, saveTokenMoves } from "./lib/tokenMoves";
-import { isGuestPlayerToken } from "../shared/playerSession";
+import { GUEST_REJOIN_MS, isGuestPlayerToken } from "../shared/playerSession";
 import { assertSceneSize, limitSceneActivity, limitSceneWrite, MAX_PLAYER_NAME_LENGTH, MAX_SCENE_PLAYERS } from "./lib/spamProtection";
 
 const DM_ONLINE_THRESHOLD_MS = 45_000;
@@ -224,6 +224,32 @@ export const getTokenMoves = query({
   },
 });
 
+/** Transfer an existing guest seat. Never enroll on a failed resume or match by name. */
+export const resumeGuestSeat = mutation({
+  args: {
+    sceneId: v.id("scenes"), inviteCode: v.string(), playerId: v.string(),
+    rememberToken: v.string(), guestToken: v.string(),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    if (!isGuestPlayerToken(args.rememberToken) || !isGuestPlayerToken(args.guestToken)
+      || args.rememberToken === args.guestToken || await getCurrentUserIdOrNull(ctx) !== null) return false;
+    const scene = await ctx.db.get(args.sceneId);
+    if (!scene?.inviteCode || scene.inviteCode !== args.inviteCode
+      || !scene.players?.some((p) => p.id === args.playerId && p.clerkUserId === undefined)) return false;
+
+    const session = await ctx.db.query("guestPlayerSessions")
+      .withIndex("by_sceneId_and_playerId", (q) => q.eq("sceneId", scene._id).eq("playerId", args.playerId))
+      .unique();
+    if (!session?.rejoin || session.rejoin.expiresAt <= Date.now()
+      || session.rejoin.hash !== await hashGuestPlayerToken(args.rememberToken)) return false;
+    if (!await isDmOnline(ctx, scene)) throw new ConvexError("Wait for the DM to return and try again.");
+    await limitSceneWrite(ctx, "joinScene", scene._id);
+    await ctx.db.patch(session._id, { tokenHash: await hashGuestPlayerToken(args.guestToken) });
+    return true;
+  },
+});
+
 /** Player joins a scene. Returns the new player ID. */
 export const joinScene = mutation({
   args: {
@@ -234,6 +260,7 @@ export const joinScene = mutation({
     // Retained for older clients; authenticated identity is authoritative.
     clerkUserId: v.optional(v.string()),
     guestToken: v.optional(v.string()),
+    rememberToken: v.optional(v.string()),
   },
   returns: v.string(),
   handler: async (ctx, args) => {
@@ -295,6 +322,9 @@ export const joinScene = mutation({
         sceneId: args.sceneId,
         playerId,
         tokenHash: await hashGuestPlayerToken(args.guestToken),
+        ...(isGuestPlayerToken(args.rememberToken) && args.rememberToken !== args.guestToken
+          ? { rejoin: { hash: await hashGuestPlayerToken(args.rememberToken), expiresAt: Date.now() + GUEST_REJOIN_MS } }
+          : {}),
       });
     }
     if (clerkUserId !== null) {

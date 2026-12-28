@@ -361,6 +361,8 @@ export default defineSchema({
     sceneId: v.id("scenes"),
     playerId: v.string(),
     tokenHash: v.string(),
+    // Separate from the active tab credential. Only accepted with a valid invite.
+    rejoin: v.optional(v.object({ hash: v.string(), expiresAt: v.number() })),
   }).index("by_sceneId_and_playerId", ["sceneId", "playerId"]),
 
   playerSceneBookmarks: defineTable({

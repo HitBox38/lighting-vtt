@@ -13,7 +13,7 @@ interface JoinFormProps {
   signedInLabel: string | undefined;
   onPlayerNameChange: (value: string) => void;
   onCharacterNameChange: (value: string) => void;
-  onSubmit: () => void;
+  onSubmit: (remember: boolean) => void;
 }
 
 export function JoinForm({
@@ -31,7 +31,7 @@ export function JoinForm({
       className="space-y-4 [overflow-wrap:anywhere]"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        onSubmit(new FormData(event.currentTarget).has("rememberSeat"));
       }}>
       <div className="space-y-2">
         <Label htmlFor="player-name">Player Name</Label>
@@ -58,6 +58,13 @@ export function JoinForm({
         />
       </div>
       <Show when="signed-out">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="rememberSeat" className="mt-1 accent-primary" />
+          <span>
+            Remember my seat on this browser for 12 hours
+            <span className="block text-xs text-muted-foreground">Reopen the invite to return. Leave unchecked on shared devices.</span>
+          </span>
+        </label>
         <div className="space-y-2 rounded-lg border border-dashed p-3 text-center">
           <p className="text-xs text-muted-foreground">
             Sign in to save this scene to your library for quick access later.

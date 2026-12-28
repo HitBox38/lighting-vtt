@@ -46,7 +46,7 @@ export const legalDocuments: Record<"privacy" | "terms", LegalDocument> = {
       {
         id: "browser-storage", title: "Cookies and browser storage",
         content: <>
-          <p>Clerk uses browser technologies to maintain authentication. Lighting VTT stores preferences, workshop drafts, and recent activity locally, and uses session storage for guest access and navigation state. PostHog may use cookies or local storage to recognize visits and measure usage.</p>
+          <p>Clerk uses browser technologies to maintain authentication. Lighting VTT stores preferences, workshop drafts, and recent activity locally, and uses session storage for guest access and navigation state. If you choose to remember a guest seat, local storage also holds a recovery key valid for 12 hours. PostHog may use cookies or local storage to recognize visits and measure usage.</p>
           <p>You can remove or restrict cookies and site storage in your browser settings. Doing so may sign you out, remove locally saved drafts and preferences, or interrupt guest access. Clearing browser storage does not delete content saved on our servers.</p>
         </>,
       },

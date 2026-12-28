@@ -15,7 +15,8 @@ interface JoinSceneCardProps {
   signedInLabel: string | undefined;
   onPlayerNameChange: (value: string) => void;
   onCharacterNameChange: (value: string) => void;
-  onJoin: () => void;
+  onJoin: (remember?: boolean) => void;
+  onForgetGuest?: () => void;
 }
 
 export function JoinSceneCard({
@@ -29,6 +30,7 @@ export function JoinSceneCard({
   onPlayerNameChange,
   onCharacterNameChange,
   onJoin,
+  onForgetGuest,
 }: JoinSceneCardProps) {
   return (
     <div className="mobile-page flex min-h-dvh items-center justify-center bg-background p-4">
@@ -48,7 +50,7 @@ export function JoinSceneCard({
         </CardHeader>
         <CardContent>
           {alreadyJoined ? (
-            <AlreadyJoinedPanel isJoining={isJoining} error={error} onRejoin={onJoin} />
+            <AlreadyJoinedPanel isJoining={isJoining} error={error} onRejoin={() => onJoin()} onForgetGuest={onForgetGuest} />
           ) : (
             <JoinForm
               playerName={playerName}
