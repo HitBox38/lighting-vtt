@@ -9,6 +9,8 @@ import type { MutationCtx } from "../_generated/server";
 export const spamLimiter = new RateLimiter(components.rateLimiter, {
   createScene: { kind: "token bucket", rate: 30, period: HOUR, capacity: 10 },
   joinScene: { kind: "token bucket", rate: 30, period: HOUR, capacity: 20 },
+  // Only verified seats can transfer. Switching tabs must not spend the table's enrollment budget.
+  resumeGuestSeat: { kind: "token bucket", rate: 6, period: MINUTE, capacity: 3 },
   uploadFile: { kind: "token bucket", rate: 120, period: HOUR, capacity: 30 },
   // Separate, so library pictures never use up the allowance for maps and tokens.
   uploadThumbnail: { kind: "token bucket", rate: 120, period: HOUR, capacity: 30 },
@@ -42,7 +44,7 @@ export async function limitSceneWrite(
  */
 export async function limitSceneActivity(
   ctx: MutationCtx,
-  name: "sceneEdit" | "playerMove" | "tableMoves" | "dmHeartbeat",
+  name: "sceneEdit" | "playerMove" | "tableMoves" | "dmHeartbeat" | "resumeGuestSeat",
   key: string,
 ) {
   const result = await spamLimiter.limit(ctx, name, { key });
@@ -52,7 +54,9 @@ export async function limitSceneActivity(
       kind: "RateLimited",
       name,
       retryAfter: result.retryAfter,
-      message: `Too many changes at once. Try again in ${seconds} seconds.`,
+      message: name === "resumeGuestSeat"
+        ? `This seat switched tabs too quickly. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`
+        : `Too many changes at once. Try again in ${seconds} seconds.`,
     });
   }
 }

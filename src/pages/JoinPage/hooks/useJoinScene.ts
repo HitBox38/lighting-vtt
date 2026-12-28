@@ -5,10 +5,13 @@ import { usePostHog } from "@posthog/react";
 import { useUser } from "@clerk/react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { api } from "../../../../convex/_generated/api";
 import { ANALYTICS_EVENTS, errorCategory, setSceneEntrySource } from "@/lib/analytics";
-import { createGuestPlayerToken, saveGuestPlayerToken } from "@/lib/playerSession";
+import {
+  clearExpiredGuestSeat, createGuestPlayerToken, forgetGuestSeat, readGuestSeat, rememberGuestSeat, saveGuestPlayerToken,
+} from "@/lib/playerSession";
 import {
   getClerkDisplayName,
   getJoinErrorMessage,
@@ -26,13 +29,29 @@ export function useJoinScene() {
     inviteCode && !authLoading ? { inviteCode } : "skip",
   );
   const joinScene = useMutation(api.players.joinScene);
+  const resumeGuestSeat = useMutation(api.players.resumeGuestSeat);
+  const [forgottenScene, setForgottenScene] = useState<string>();
   const [playerNameDraft, setPlayerNameDraft] = useState("");
   const [characterName, setCharacterName] = useState("");
   const [isJoining, setIsJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inviteStateTrackedRef = useRef<string | null>(null);
   const playerName = playerNameDraft || getClerkDisplayName(user);
-  const alreadyJoined = sceneInfo?.alreadyJoined ?? false;
+  const seat = sceneInfo && !user && !isAuthenticated && sceneInfo._id !== forgottenScene
+    ? readGuestSeat(sceneInfo._id) : undefined;
+  const alreadyJoined = !!sceneInfo?.alreadyJoined || !!seat;
+  const invitedSceneId = sceneInfo?._id;
+
+  useEffect(() => {
+    if (invitedSceneId) clearExpiredGuestSeat(invitedSceneId);
+  }, [invitedSceneId]);
+
+  function forgetSeat() {
+    if (!sceneInfo) return;
+    if (readGuestSeat(sceneInfo._id)?.rememberToken === seat?.rememberToken) forgetGuestSeat(sceneInfo._id);
+    setForgottenScene(sceneInfo._id);
+    setError(null);
+  }
 
   useEffect(() => {
     inviteStateTrackedRef.current = null;
@@ -62,9 +81,22 @@ export function useJoinScene() {
     }
   }, [sceneInfo, alreadyJoined, posthog, analyticsReady, user]);
 
-  const handleJoin = async () => {
+  const handleJoin = async (remember = false) => {
     // Rejoining needs no names: the server resumes the player it already has.
-    if (!sceneInfo || authLoading || (user && !isAuthenticated) || (!alreadyJoined && (!playerName.trim() || !characterName.trim()))) {
+    if (!sceneInfo || !inviteCode || isJoining || authLoading || !!user !== isAuthenticated || (!alreadyJoined && (!playerName.trim() || !characterName.trim()))) {
+      return;
+    }
+    const sceneId = sceneInfo._id;
+    const currentSeat = user ? undefined : readGuestSeat(sceneId);
+    if (seat && !currentSeat && Date.now() >= seat.expiresAt) {
+      clearExpiredGuestSeat(sceneId);
+      setForgottenScene(sceneId);
+      setError("Your 12-hour rejoin window expired. Join again and ask the DM to reassign your tokens.");
+      return;
+    }
+    // Another tab may have saved or forgotten a seat since this form opened.
+    if (currentSeat?.rememberToken !== seat?.rememberToken) {
+      setError("The saved seat changed. Reopen the invite to continue.");
       return;
     }
     const measurable = analyticsOperationGuard();
@@ -81,18 +113,30 @@ export function useJoinScene() {
     async function submitJoin(): Promise<{ ok: true } | { ok: false; message: string }> {
       try {
         const guestToken = user ? undefined : createGuestPlayerToken();
-        const playerId = await joinScene({
-          sceneId: sceneInfo!._id,
-          inviteCode,
-          playerName: playerName.trim(),
-          characterName: characterName.trim(),
-          clerkUserId: user?.id,
-          guestToken,
-        });
-        if (guestToken) saveGuestPlayerToken(sceneInfo!._id, playerId, guestToken);
+        let playerId: string;
+        if (seat && guestToken) {
+          const resumed = await resumeGuestSeat({
+            sceneId, inviteCode: inviteCode!, playerId: seat.playerId, rememberToken: seat.rememberToken, guestToken,
+          });
+          if (!resumed) {
+            forgetSeat();
+            return { ok: false, message: "That saved seat is no longer available. Join again below." };
+          }
+          playerId = seat.playerId;
+        } else {
+          const rememberToken = guestToken && remember ? createGuestPlayerToken() : undefined;
+          playerId = await joinScene({
+            sceneId, inviteCode, playerName: playerName.trim(), characterName: characterName.trim(),
+            clerkUserId: user?.id, guestToken, rememberToken,
+          });
+          if (rememberToken && !rememberGuestSeat(sceneId, playerId, rememberToken)) {
+            toast.warning("This browser couldn’t remember your seat. Keep this tab open.");
+          }
+        }
+        if (guestToken) saveGuestPlayerToken(sceneId, playerId, guestToken);
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.JoinSceneSucceeded, context);
         setSceneEntrySource("join");
-        navigate(`/scene?id=${sceneInfo!._id}&playerId=${playerId}`);
+        navigate(`/scene?id=${sceneId}&playerId=${playerId}`);
         return { ok: true };
       } catch (joinError) {
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.JoinSceneFailed, {
@@ -112,6 +156,7 @@ export function useJoinScene() {
     isJoining,
     error,
     alreadyJoined,
+    onForgetGuest: seat ? forgetSeat : undefined,
     handleJoin,
     user,
   };

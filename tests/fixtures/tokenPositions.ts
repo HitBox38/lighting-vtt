@@ -19,6 +19,7 @@ const settle = () => new Promise((done) => realSetTimeout(done, 60));
 type SavedScene = { tokens: Array<Record<string, unknown>> };
 const saves: SavedScene[] = [];
 const toasts: string[] = [];
+const toastIds: Array<string | undefined> = [];
 const moves: Array<Record<string, unknown>> = [];
 let moveError: Error | null = null;
 mock.module("../../src/lib/convex", () => ({ convexClient: {
@@ -28,7 +29,10 @@ mock.module("convex/react", () => ({
   useMutation: () => async (args: Record<string, unknown>) => { moves.push(args); if (moveError) throw moveError; },
 }));
 mock.module("@posthog/react", () => ({ usePostHog: () => ({ capture() {} }) }));
-mock.module("sonner", () => ({ toast: { error: (message: string) => { toasts.push(message); } } }));
+mock.module("sonner", () => ({ toast: { error(message: string, options?: { id?: string }) {
+  toasts.push(message);
+  toastIds.push(options?.id);
+} } }));
 const warn = console.warn;
 console.warn = () => {};
 
@@ -183,6 +187,17 @@ if (scenario === "remote-move") {
     await settle();
     assert.match(toasts.at(-1)!, message);
   }
+  const previousCount = toasts.length;
+  Object.assign(globalThis, { sessionStorage: { getItem: () => "d".repeat(64) } });
+  moveError = serverError("PLAYER_AUTH_REQUIRED");
+  moveToken!("hero", 30, 40);
+  moveToken!("hero", 31, 41);
+  await settle();
+  const inactiveSeat = "Move not saved. This seat is no longer active in this tab.";
+  assert.deepEqual(toasts.slice(previousCount), [inactiveSeat, inactiveSeat],
+    "a move rejection alone cannot distinguish a transfer from removal by the DM");
+  assert.deepEqual(toastIds.slice(previousCount), ["player-auth-required", "player-auth-required"],
+    "overlapping guest move failures update the same Sonner notification");
 }
 
 console.log(`${scenario} verified`);

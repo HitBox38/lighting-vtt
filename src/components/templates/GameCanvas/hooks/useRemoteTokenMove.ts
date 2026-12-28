@@ -20,13 +20,14 @@ export function useRemoteTokenMove(
   return (tokenId: string, x: number, y: number) => {
     if (!sceneId || !remotePlayerId) return;
     const measurable = analyticsOperationGuard();
+    const guestToken = readGuestPlayerToken(sceneId, remotePlayerId);
     const context = { scene_id: sceneId, role: "remote_player", attempt_id: crypto.randomUUID() };
     void (async () => {
       try {
         await moveTokenMutation({
           sceneId: sceneId as Id<"scenes">,
           playerId: remotePlayerId,
-          guestToken: readGuestPlayerToken(sceneId, remotePlayerId),
+          guestToken,
           tokenId,
           x,
           y,
@@ -36,9 +37,14 @@ export function useRemoteTokenMove(
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.RemotePlayerTokenMoveFailed, {
           ...context, error_category: errorCategory(error),
         });
-        toast.error(error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED"
-          ? "Sign in as this player, or rejoin as a guest using the invite link."
-          : error instanceof ConvexError ? describeMutationError(error)
+        if (error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED") {
+          // Multiple moves may be in flight when the old tab loses access. Update one notice.
+          toast.error(guestToken
+            ? "Move not saved. This seat is no longer active in this tab."
+            : "Sign in as this player, or rejoin using the invite link.", { id: "player-auth-required" });
+          return;
+        }
+        toast.error(error instanceof ConvexError ? describeMutationError(error)
           : "Couldn't move the token. Check that it is your turn and the token is assigned to you.");
       }
     })();

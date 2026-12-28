@@ -13,7 +13,7 @@ interface JoinFormProps {
   signedInLabel: string | undefined;
   onPlayerNameChange: (value: string) => void;
   onCharacterNameChange: (value: string) => void;
-  onSubmit: () => void;
+  onSubmit: (remember: boolean) => void;
 }
 
 export function JoinForm({
@@ -26,12 +26,13 @@ export function JoinForm({
   onCharacterNameChange,
   onSubmit,
 }: JoinFormProps) {
+  const disabled = isJoining || !playerName.trim() || !characterName.trim();
   return (
     <form
       className="space-y-4 [overflow-wrap:anywhere]"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        onSubmit((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "remember");
       }}>
       <div className="space-y-2">
         <Label htmlFor="player-name">Player Name</Label>
@@ -81,17 +82,30 @@ export function JoinForm({
           {error}
         </p>
       ) : null}
-      <Button
-        type="submit"
-        className="w-full"
-        disabled={isJoining || !playerName.trim() || !characterName.trim()}>
-        {isJoining ? (
-          <Loader2 className="mr-2 size-4 animate-spin" />
-        ) : (
-          <LogIn className="mr-2 size-4" />
-        )}
-        Join Scene
-      </Button>
+      <Show when="signed-in">
+        <Button type="submit" className="w-full" disabled={disabled}>
+          {isJoining ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
+          Join Scene
+        </Button>
+      </Show>
+      <Show when="signed-out">
+        <div className="space-y-2">
+          {/* Implicit submission from a name field activates the first submit button. */}
+          <Button type="submit" value="tab" variant="outline" className="w-full" disabled={disabled}>
+            Join this tab only
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Best for shared devices. Pressing Enter in a name field also joins this tab only. A new tab creates a separate seat.
+          </p>
+          <Button type="submit" value="remember" className="w-full" disabled={disabled}>
+            {isJoining && <Loader2 className="size-4 animate-spin" />}
+            Join and remember my seat
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Reopen the invite on this browser within 12 hours to keep your turn and tokens.
+          </p>
+        </div>
+      </Show>
     </form>
   );
 }

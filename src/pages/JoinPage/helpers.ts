@@ -1,3 +1,5 @@
+import { describeMutationError } from "@/lib/effects/errors";
+
 export function getClerkDisplayName(user: {
   fullName?: string | null;
   firstName?: string | null;
@@ -6,7 +8,7 @@ export function getClerkDisplayName(user: {
 }
 
 export function getJoinErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Failed to join scene";
+  return describeMutationError(error, "Failed to join scene");
 }
 
 export function getErrorCategory(error: unknown): string {
