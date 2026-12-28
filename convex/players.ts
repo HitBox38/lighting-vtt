@@ -244,7 +244,8 @@ export const resumeGuestSeat = mutation({
     if (!session?.rejoin || session.rejoin.expiresAt <= Date.now()
       || session.rejoin.hash !== await hashGuestPlayerToken(args.rememberToken)) return false;
     if (!await isDmOnline(ctx, scene)) throw new ConvexError("Wait for the DM to return and try again.");
-    await limitSceneWrite(ctx, "joinScene", scene._id);
+    await limitSceneActivity(ctx, "resumeGuestSeat", session._id);
+    // Only the active tab key rotates. Transfers never extend the original 12-hour window.
     await ctx.db.patch(session._id, { tokenHash: await hashGuestPlayerToken(args.guestToken) });
     return true;
   },

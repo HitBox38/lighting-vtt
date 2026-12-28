@@ -183,6 +183,13 @@ if (scenario === "remote-move") {
     await settle();
     assert.match(toasts.at(-1)!, message);
   }
+  const previousCount = toasts.length;
+  Object.assign(globalThis, { sessionStorage: { getItem: () => "d".repeat(64) } });
+  moveError = serverError("PLAYER_AUTH_REQUIRED");
+  moveToken!("hero", 30, 40);
+  moveToken!("hero", 31, 41);
+  await settle();
+  assert.equal(toasts.length, previousCount, "guest disconnection is handled by the page, not repeated move errors");
 }
 
 console.log(`${scenario} verified`);

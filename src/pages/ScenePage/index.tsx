@@ -1,4 +1,5 @@
 import { useSceneQuery } from "@/lib/hooks/useSceneQuery";
+import { readGuestPlayerToken } from "@/lib/playerSession";
 import { RemotePlayerHud } from "@/components/organisms/RemotePlayerHud";
 import { GameCanvas } from "@/components/templates/GameCanvas";
 import { getRemotePlayerInfo } from "@/pages/ScenePage/helpers";
@@ -41,10 +42,13 @@ export function ScenePage() {
   }
 
   if (scene === null) {
+    const disconnected = sceneId && remotePlayerId && readGuestPlayerToken(sceneId, remotePlayerId);
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-center text-foreground">
-        <p className="text-destructive">Scene unavailable</p>
-        <p>Sign in with a joined account, or use the invite link to join again.</p>
+      <div role="status" className="flex min-h-dvh flex-col items-center justify-center gap-2 bg-background p-6 text-center text-foreground">
+        <h1 className="text-lg font-semibold">{disconnected ? "Guest session disconnected" : "Scene unavailable"}</h1>
+        <p className="max-w-md">{disconnected
+          ? "If you moved your seat, continue in the other tab. Otherwise, ask the DM for a new invite."
+          : "Sign in with a joined account, or use the invite link to join again."}</p>
       </div>
     );
   }

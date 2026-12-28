@@ -31,9 +31,14 @@ export function AlreadyJoinedPanel({ isJoining, error, onRejoin, onForgetGuest }
         Rejoin Scene
       </Button>
       {onForgetGuest && (
-        <Button className="w-full" variant="outline" disabled={isJoining} onClick={onForgetGuest}>
-          Forget this seat and join as someone else
-        </Button>
+        <div className="space-y-2">
+          <Button className="w-full" variant="outline" disabled={isJoining} onClick={onForgetGuest}>
+            Forget this seat on this browser
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            The seat and its assigned tokens stay on the table until the DM removes the player.
+          </p>
+        </div>
       )}
     </div>
   );

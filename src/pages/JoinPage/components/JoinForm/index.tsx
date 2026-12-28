@@ -26,12 +26,13 @@ export function JoinForm({
   onCharacterNameChange,
   onSubmit,
 }: JoinFormProps) {
+  const disabled = isJoining || !playerName.trim() || !characterName.trim();
   return (
     <form
       className="space-y-4 [overflow-wrap:anywhere]"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(new FormData(event.currentTarget).has("rememberSeat"));
+        onSubmit((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "remember");
       }}>
       <div className="space-y-2">
         <Label htmlFor="player-name">Player Name</Label>
@@ -58,13 +59,6 @@ export function JoinForm({
         />
       </div>
       <Show when="signed-out">
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" name="rememberSeat" className="mt-1 accent-primary" />
-          <span>
-            Remember my seat on this browser for 12 hours
-            <span className="block text-xs text-muted-foreground">Reopen the invite to return. Leave unchecked on shared devices.</span>
-          </span>
-        </label>
         <div className="space-y-2 rounded-lg border border-dashed p-3 text-center">
           <p className="text-xs text-muted-foreground">
             Sign in to save this scene to your library for quick access later.
@@ -88,17 +82,29 @@ export function JoinForm({
           {error}
         </p>
       ) : null}
-      <Button
-        type="submit"
-        className="w-full"
-        disabled={isJoining || !playerName.trim() || !characterName.trim()}>
-        {isJoining ? (
-          <Loader2 className="mr-2 size-4 animate-spin" />
-        ) : (
-          <LogIn className="mr-2 size-4" />
-        )}
-        Join Scene
-      </Button>
+      <Show when="signed-in">
+        <Button type="submit" className="w-full" disabled={disabled}>
+          {isJoining ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
+          Join Scene
+        </Button>
+      </Show>
+      <Show when="signed-out">
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">
+            Remember your seat to rejoin from the invite on this browser for 12 hours.
+          </p>
+          <Button type="submit" value="remember" className="w-full" disabled={disabled}>
+            {isJoining && <Loader2 className="size-4 animate-spin" />}
+            Join and remember my seat
+          </Button>
+          <Button type="submit" value="tab" variant="outline" className="w-full" disabled={disabled}>
+            Join this tab only
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            On a shared device, choose this tab only. Joining in a new tab will create a separate seat.
+          </p>
+        </div>
+      </Show>
     </form>
   );
 }

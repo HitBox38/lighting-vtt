@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import { ANALYTICS_EVENTS, errorCategory, setSceneEntrySource } from "@/lib/analytics";
 import {
-  createGuestPlayerToken, forgetGuestSeat, readGuestSeat, rememberGuestSeat, saveGuestPlayerToken,
+  clearExpiredGuestSeat, createGuestPlayerToken, forgetGuestSeat, readGuestSeat, rememberGuestSeat, saveGuestPlayerToken,
 } from "@/lib/playerSession";
 import {
   getClerkDisplayName,
@@ -40,10 +40,15 @@ export function useJoinScene() {
   const seat = sceneInfo && !user && !isAuthenticated && sceneInfo._id !== forgottenScene
     ? readGuestSeat(sceneInfo._id) : undefined;
   const alreadyJoined = !!sceneInfo?.alreadyJoined || !!seat;
+  const invitedSceneId = sceneInfo?._id;
+
+  useEffect(() => {
+    if (invitedSceneId) clearExpiredGuestSeat(invitedSceneId);
+  }, [invitedSceneId]);
 
   function forgetSeat() {
     if (!sceneInfo) return;
-    forgetGuestSeat(sceneInfo._id);
+    if (readGuestSeat(sceneInfo._id)?.rememberToken === seat?.rememberToken) forgetGuestSeat(sceneInfo._id);
     setForgottenScene(sceneInfo._id);
     setError(null);
   }
@@ -82,6 +87,11 @@ export function useJoinScene() {
       return;
     }
     const sceneId = sceneInfo._id;
+    // Another tab may have saved or forgotten a seat since this form opened.
+    if (!user && readGuestSeat(sceneId)?.rememberToken !== seat?.rememberToken) {
+      setError("The saved seat changed. Reopen the invite to continue.");
+      return;
+    }
     const measurable = analyticsOperationGuard();
     const context = { scene_id: sceneInfo._id, role: "remote_player", auth_type: user ? "account" : "guest", attempt_id: crypto.randomUUID() };
     posthog.capture(ANALYTICS_EVENTS.JoinSceneStarted, context);

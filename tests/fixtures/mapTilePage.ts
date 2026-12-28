@@ -22,7 +22,9 @@ mock.module("sonner", () => ({ toast: nothing }));
 mock.module("@posthog/react", () => ({ usePostHog: () => ({ capture: nothing }) }));
 mock.module("react-router-dom", () => ({ useSearchParams: () => [new URLSearchParams("id=s&playerId=p")] }));
 mock.module("../../src/lib/playerSession", () => ({ readGuestPlayerToken: () => "proof" }));
-mock.module("../../src/lib/hooks/useSceneQuery", () => ({ useSceneQuery: () => ({ mapUrl: "map", isCreator: false, players: [] }) }));
+let disconnected = false;
+mock.module("../../src/lib/hooks/useSceneQuery", () => ({ useSceneQuery: () =>
+  disconnected ? null : { mapUrl: "map", isCreator: false, players: [] } }));
 mock.module("../../src/components/templates/GameCanvas", () => ({ GameCanvas: (props: GameCanvasProps) => { canvas = props; return null; } }));
 mock.module("../../src/components/organisms/RemotePlayerHud", () => ({ RemotePlayerHud: () => null }));
 mock.module("../../src/pages/ScenePage/hooks/useLoadScene", () => ({ useLoadScene: () => ({ sceneLoaded: true, lastAppliedUpdatedAtRef: { current: null } }) }));
@@ -51,6 +53,15 @@ for (const [value, expected] of [[tiles, tiles], [null, null], ["missing", "miss
   await page();
   assert.deepEqual(canvas?.mapTiles, expected);
 }
+
+// A transfer revokes the old tab even while its other subscriptions are settling.
+disconnected = true;
+canvas = undefined;
+answer = undefined;
+await page();
+assert.equal(canvas, undefined);
+assert.match(container.textContent, /Guest session disconnected/);
+assert.match(container.textContent, /other tab/);
 
 // With tiles only the overview loads, at the exact size of the map. When it cannot load, the map itself does.
 const loads: string[] = [];

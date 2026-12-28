@@ -107,6 +107,10 @@ test("guest transfer preserves the roster, turn and assignment and retires the p
   expect(await t.mutation(api.players.resumeGuestSeat, next)).toBe(true);
   expect(await scene()).toEqual(before);
   await expect(t.mutation(api.players.moveToken, guestMove)).rejects.toThrow("PLAYER_AUTH_REQUIRED");
+  const old = { sceneId, playerId, guestToken: guestMove.guestToken };
+  expect(await t.query(api.scenes.getById, { id: sceneId, playerId, guestToken: old.guestToken })).toBeNull();
+  expect(await t.query(api.players.getDmLastSeen, old)).toBeNull();
+  expect(await t.query(api.players.getTokenMoves, old)).toBeNull();
   await t.mutation(api.players.moveToken, { ...guestMove, guestToken: next.guestToken });
   expect((await scene())?.tokens?.[0].x).toBe(20);
   await dm.mutation(api.players.removePlayer, { sceneId, creatorId: "dm", playerId });

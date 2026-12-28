@@ -72,3 +72,8 @@ export function forgetGuestSeat(sceneId: string) {
     // The guest can still join in the current tab.
   }
 }
+
+/** Run outside render. The server enforces expiry even when the browser is closed. */
+export function clearExpiredGuestSeat(sceneId: string) {
+  if (!readGuestSeat(sceneId)) forgetGuestSeat(sceneId);
+}

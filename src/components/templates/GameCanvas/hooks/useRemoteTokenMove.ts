@@ -36,9 +36,14 @@ export function useRemoteTokenMove(
         if (measurable()) posthog.capture(ANALYTICS_EVENTS.RemotePlayerTokenMoveFailed, {
           ...context, error_category: errorCategory(error),
         });
-        toast.error(error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED"
-          ? "Sign in as this player, or rejoin as a guest using the invite link."
-          : error instanceof ConvexError ? describeMutationError(error)
+        if (error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED") {
+          // A transfer or removal also invalidates the live scene query. Let the page explain it.
+          if (!readGuestPlayerToken(sceneId, remotePlayerId)) {
+            toast.error("Sign in as this player, or rejoin using the invite link.", { id: "player-auth-required" });
+          }
+          return;
+        }
+        toast.error(error instanceof ConvexError ? describeMutationError(error)
           : "Couldn't move the token. Check that it is your turn and the token is assigned to you.");
       }
     })();

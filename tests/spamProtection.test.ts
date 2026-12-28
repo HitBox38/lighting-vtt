@@ -58,6 +58,35 @@ test("rotating guest tokens and accounts cannot bypass scene enrollment limits; 
   await t.mutation(api.players.joinScene, { ...join, sceneId: otherScene, inviteCode: "other-invite", guestToken: "f".repeat(64) });
 });
 
+test("transfers are limited per seat, independent of a full table join budget", async () => {
+  const { t, join, sceneId } = await setup();
+  const now = Date.now();
+  clock = spyOn(Date, "now").mockReturnValue(now);
+  const enroll = async (key: string) => {
+    const rememberToken = key.repeat(64);
+    const playerId = await t.mutation(api.players.joinScene, { ...join, guestToken: "a".repeat(64), rememberToken });
+    return { sceneId, playerId, inviteCode: join.inviteCode, rememberToken };
+  };
+  const first = await enroll("b");
+  const second = await enroll("c");
+  const transfer = (seat: typeof first, key: string) =>
+    t.mutation(api.players.resumeGuestSeat, { ...seat, guestToken: key.repeat(64) });
+  const recoveries = () => t.run(async (ctx) =>
+    (await ctx.db.query("guestPlayerSessions").collect()).map((row) => row.rejoin).filter(Boolean));
+  const before = await recoveries();
+  expect(before[0]?.expiresAt).toBe(now + 12 * 60 * 60 * 1000);
+  clock.mockReturnValue(now + 1000);
+  for (const key of ["d", "e", "f"]) expect(await transfer(first, key)).toBe(true);
+  await expect(transfer(first, "0")).rejects.toThrow("Too many changes");
+  // The three transfers must leave all 18 remaining enrollments available.
+  for (let i = 0; i < 18; i++) {
+    await t.mutation(api.players.joinScene, { ...join, guestToken: i.toString(16).padStart(64, "0") });
+  }
+  await expect(t.mutation(api.players.joinScene, { ...join, guestToken: "e".repeat(64) })).rejects.toThrow("Too many new players");
+  expect(await transfer(second, "d")).toBe(true);
+  expect(await recoveries()).toEqual(before);
+});
+
 test("invalid enrollments do not spend quota and player data stays bounded", async () => {
   const { t, sceneId, join } = await setup();
   for (let i = 0; i < 25; i++) {
