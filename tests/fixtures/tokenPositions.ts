@@ -19,6 +19,7 @@ const settle = () => new Promise((done) => realSetTimeout(done, 60));
 type SavedScene = { tokens: Array<Record<string, unknown>> };
 const saves: SavedScene[] = [];
 const toasts: string[] = [];
+const toastIds: Array<string | undefined> = [];
 const moves: Array<Record<string, unknown>> = [];
 let moveError: Error | null = null;
 mock.module("../../src/lib/convex", () => ({ convexClient: {
@@ -28,7 +29,10 @@ mock.module("convex/react", () => ({
   useMutation: () => async (args: Record<string, unknown>) => { moves.push(args); if (moveError) throw moveError; },
 }));
 mock.module("@posthog/react", () => ({ usePostHog: () => ({ capture() {} }) }));
-mock.module("sonner", () => ({ toast: { error: (message: string) => { toasts.push(message); } } }));
+mock.module("sonner", () => ({ toast: { error(message: string, options?: { id?: string }) {
+  toasts.push(message);
+  toastIds.push(options?.id);
+} } }));
 const warn = console.warn;
 console.warn = () => {};
 
@@ -189,7 +193,9 @@ if (scenario === "remote-move") {
   moveToken!("hero", 30, 40);
   moveToken!("hero", 31, 41);
   await settle();
-  assert.equal(toasts.length, previousCount, "guest disconnection is handled by the page, not repeated move errors");
+  assert.match(toasts[previousCount], /Move not saved/);
+  assert.deepEqual(toastIds.slice(previousCount), ["player-auth-required", "player-auth-required"],
+    "overlapping guest move failures update the same Sonner notification");
 }
 
 console.log(`${scenario} verified`);

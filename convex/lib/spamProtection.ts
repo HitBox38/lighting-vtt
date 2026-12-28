@@ -54,7 +54,9 @@ export async function limitSceneActivity(
       kind: "RateLimited",
       name,
       retryAfter: result.retryAfter,
-      message: `Too many changes at once. Try again in ${seconds} seconds.`,
+      message: name === "resumeGuestSeat"
+        ? `This seat switched tabs too quickly. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`
+        : `Too many changes at once. Try again in ${seconds} seconds.`,
     });
   }
 }

@@ -90,18 +90,19 @@ export function JoinForm({
       </Show>
       <Show when="signed-out">
         <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">
-            Remember your seat to rejoin from the invite on this browser for 12 hours.
+          {/* Implicit submission from a name field activates the first submit button. */}
+          <Button type="submit" value="tab" variant="outline" className="w-full" disabled={disabled}>
+            Join this tab only
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Best for shared devices. Pressing Enter in a name field also joins this tab only. A new tab creates a separate seat.
           </p>
           <Button type="submit" value="remember" className="w-full" disabled={disabled}>
             {isJoining && <Loader2 className="size-4 animate-spin" />}
             Join and remember my seat
           </Button>
-          <Button type="submit" value="tab" variant="outline" className="w-full" disabled={disabled}>
-            Join this tab only
-          </Button>
           <p className="text-xs text-muted-foreground">
-            On a shared device, choose this tab only. Joining in a new tab will create a separate seat.
+            Reopen the invite on this browser within 12 hours to keep your turn and tokens.
           </p>
         </div>
       </Show>

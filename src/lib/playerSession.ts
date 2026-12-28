@@ -49,7 +49,7 @@ export function rememberGuestSeat(sceneId: string, playerId: string, rememberTok
   }
 }
 
-export function readGuestSeat(sceneId: string): { playerId: string; rememberToken: string } | undefined {
+export function readGuestSeat(sceneId: string): { playerId: string; rememberToken: string; expiresAt: number } | undefined {
   try {
     const key = rejoinKey(sceneId);
     const raw = localStorage.getItem(key);
@@ -57,7 +57,7 @@ export function readGuestSeat(sceneId: string): { playerId: string; rememberToke
     const seat = JSON.parse(raw);
     if (typeof seat?.playerId === "string" && seat.playerId && isGuestPlayerToken(seat.rememberToken)
       && typeof seat.expiresAt === "number" && seat.expiresAt > Date.now()) {
-      return { playerId: seat.playerId, rememberToken: seat.rememberToken };
+      return { playerId: seat.playerId, rememberToken: seat.rememberToken, expiresAt: seat.expiresAt };
     }
   } catch {
     // A shared or restricted browser may not allow persistent storage.

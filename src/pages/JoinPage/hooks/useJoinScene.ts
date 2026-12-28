@@ -87,8 +87,15 @@ export function useJoinScene() {
       return;
     }
     const sceneId = sceneInfo._id;
+    const currentSeat = user ? undefined : readGuestSeat(sceneId);
+    if (seat && !currentSeat && Date.now() >= seat.expiresAt) {
+      clearExpiredGuestSeat(sceneId);
+      setForgottenScene(sceneId);
+      setError("Your 12-hour rejoin window expired. Join again and ask the DM to reassign your tokens.");
+      return;
+    }
     // Another tab may have saved or forgotten a seat since this form opened.
-    if (!user && readGuestSeat(sceneId)?.rememberToken !== seat?.rememberToken) {
+    if (currentSeat?.rememberToken !== seat?.rememberToken) {
       setError("The saved seat changed. Reopen the invite to continue.");
       return;
     }
@@ -108,7 +115,9 @@ export function useJoinScene() {
         const guestToken = user ? undefined : createGuestPlayerToken();
         let playerId: string;
         if (seat && guestToken) {
-          const resumed = await resumeGuestSeat({ ...seat, sceneId, inviteCode: inviteCode!, guestToken });
+          const resumed = await resumeGuestSeat({
+            sceneId, inviteCode: inviteCode!, playerId: seat.playerId, rememberToken: seat.rememberToken, guestToken,
+          });
           if (!resumed) {
             forgetSeat();
             return { ok: false, message: "That saved seat is no longer available. Join again below." };

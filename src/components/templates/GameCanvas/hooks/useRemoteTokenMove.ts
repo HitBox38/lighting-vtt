@@ -20,13 +20,14 @@ export function useRemoteTokenMove(
   return (tokenId: string, x: number, y: number) => {
     if (!sceneId || !remotePlayerId) return;
     const measurable = analyticsOperationGuard();
+    const guestToken = readGuestPlayerToken(sceneId, remotePlayerId);
     const context = { scene_id: sceneId, role: "remote_player", attempt_id: crypto.randomUUID() };
     void (async () => {
       try {
         await moveTokenMutation({
           sceneId: sceneId as Id<"scenes">,
           playerId: remotePlayerId,
-          guestToken: readGuestPlayerToken(sceneId, remotePlayerId),
+          guestToken,
           tokenId,
           x,
           y,
@@ -37,10 +38,10 @@ export function useRemoteTokenMove(
           ...context, error_category: errorCategory(error),
         });
         if (error instanceof ConvexError && error.data === "PLAYER_AUTH_REQUIRED") {
-          // A transfer or removal also invalidates the live scene query. Let the page explain it.
-          if (!readGuestPlayerToken(sceneId, remotePlayerId)) {
-            toast.error("Sign in as this player, or rejoin using the invite link.", { id: "player-auth-required" });
-          }
+          // Multiple moves may be in flight when the old tab loses access. Update one notice.
+          toast.error(guestToken
+            ? "Move not saved. Continue in the other tab or rejoin using the invite."
+            : "Sign in as this player, or rejoin using the invite link.", { id: "player-auth-required" });
           return;
         }
         toast.error(error instanceof ConvexError ? describeMutationError(error)

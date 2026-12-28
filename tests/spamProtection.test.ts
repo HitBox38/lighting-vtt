@@ -77,7 +77,7 @@ test("transfers are limited per seat, independent of a full table join budget", 
   expect(before[0]?.expiresAt).toBe(now + 12 * 60 * 60 * 1000);
   clock.mockReturnValue(now + 1000);
   for (const key of ["d", "e", "f"]) expect(await transfer(first, key)).toBe(true);
-  await expect(transfer(first, "0")).rejects.toThrow("Too many changes");
+  await expect(transfer(first, "0")).rejects.toThrow("This seat switched tabs too quickly. Try again in 10 seconds.");
   // The three transfers must leave all 18 remaining enrollments available.
   for (let i = 0; i < 18; i++) {
     await t.mutation(api.players.joinScene, { ...join, guestToken: i.toString(16).padStart(64, "0") });
